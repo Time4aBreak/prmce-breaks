@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-29-680'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-29-681'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -3852,7 +3852,27 @@ function _hardBlockedFor(shift, dateStr){
   const all = _slotCfg(), c = all[shift === 'Noc' ? 'Noc' : 'Day'];
   const dow = _slotWeekday(shift, dateStr);
   const huddle = all.huddleDays.includes(dow); // Build 671: the huddle mornings are a setting (default Mon–Fri)
-  return huddle ? [...c.blocked, ...c.weekdayBlocked] : [...c.blocked];
+  const list = huddle ? [...c.blocked, ...c.weekdayBlocked] : [...c.blocked];
+  if(shift === 'Noc') _dstSkipped(dateStr).forEach(t => { if(!list.includes(t)) list.push(t); }); // Build 681
+  return list;
+}
+// Build 681 (Tomas, Nov 29: "we can hard block those"): on the spring-forward night the clock jumps 2:00 → 3:00 AM, so the
+// 2:15 / 2:35 / 2:55 slots of that Noc shift never happen — a break or a claim there is lost and the rotation holds a unit
+// for twenty minutes that don't exist. Those slots are hard-blocked for that one shift. Detected from the device clock, not
+// a DST table: a wall-clock time that does not exist on the morning after the shift date comes back from `new Date()` as a
+// different hour. (Fall-back needs nothing — its slots exist, one hour simply comes around twice.) Memoised per date.
+const _dstSkipMemo = {};
+function _dstSkipped(dateStr){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return []; // no date → no claim about the clock
+  if(_dstSkipMemo[dateStr]) return _dstSkipMemo[dateStr];
+  const b = new Date(`${dateStr}T12:00:00`); b.setDate(b.getDate() + 1); const next = localDate(b); const out = []; // calendar step, noon-anchored
+  for(const t of generateSlots('Noc')){
+    const hh = +t.slice(0, 2), mm = +t.slice(2);
+    if(hh >= 12) continue; // post-midnight slots only (they fall on the next calendar day)
+    const d = new Date(`${next}T${t.slice(0, 2)}:${t.slice(2)}:00`);
+    if(d.getHours() !== hh || d.getMinutes() !== mm) out.push(t);
+  }
+  return (_dstSkipMemo[dateStr] = out);
 }
 function getDayHardBlocked(dateStr){ return _hardBlockedFor('Day', dateStr); }
 function getNocHardBlocked(dateStr){ return _hardBlockedFor('Noc', dateStr); }
@@ -8929,7 +8949,7 @@ async function _loadSlotsCore(silent=false, opts={}){
 
     const future = allSlots.filter(s => {
       if(shiftIsActive && isPast(s, shift) && !bMap[s]) return false; // keep past claimed slots visible
-      if(getSlotTier(s, shift) === 'hardBlocked') return false;
+      if(getSlotTier(s, shift, dt) === 'hardBlocked') return false; // Build 681: the viewed date (huddle weekday, the DST night) — it read today's
       const slotMin = toMin(s);
       // Day staff cutoff: no slots at or after 6:30 PM
       if(shift === 'Day' && slotMin >= SLOT_CUTOFF_DAY) return false;
@@ -19883,6 +19903,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             '0755': 'Huddle',
             '0815': 'Clock-out buffer', '2015': 'Clock-out buffer'
           };
+          if(shift === 'Noc' && _dstSkipped(dt).includes(slot)) reasonMap[slot] = 'Clocks jump 2 → 3 AM'; // Build 681
           // Shift-change slots overlap with the previous shift — BN can take a
           // break here. Huddle (0755) and Clock-out buffer (0815/2015) keep
           // buttons hidden because BN can't break during huddle and buffer
