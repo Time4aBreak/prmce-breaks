@@ -292,17 +292,6 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
     </div>
   </div>
 
-  <!-- Coverage calendar — upcoming coverage for the selected unit + shift (build 208) -->
-  <div class="card" id="coverageCalCard" style="display:none">
-    <div class="cal-hd">
-      <button type="button" class="cal-nav" onclick="calNav(-1)" aria-label="Previous month">&#8249;</button>
-      <div class="cal-title" id="calTitle"></div>
-      <button type="button" class="cal-nav" onclick="calNav(1)" aria-label="Next month">&#8250;</button>
-    </div>
-    <div class="cal-grid" id="calGrid"></div>
-    <div class="cal-caption" id="calCaption"></div>
-  </div>
-
   <!-- Coverage banner — shown when unit selected -->
   <div id="coverageBanner" style="display:none;margin:0 0 8px;padding:10px 16px;border-radius:10px;background:var(--day-lt);border:1.5px solid var(--day);font-size:.85rem;color:var(--day);font-weight:500;line-height:1.5"></div>
 
@@ -351,6 +340,18 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Coverage calendar — upcoming coverage for the selected unit + shift (build 208). Build 680 (Tomas): below the slot
+       list — the list is what staff came for; the calendar is the look-ahead. A tapped day scrolls the list into view. -->
+  <div class="card" id="coverageCalCard" style="display:none">
+    <div class="cal-hd">
+      <button type="button" class="cal-nav" onclick="calNav(-1)" aria-label="Previous month">&#8249;</button>
+      <div class="cal-title" id="calTitle"></div>
+      <button type="button" class="cal-nav" onclick="calNav(1)" aria-label="Next month">&#8250;</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-caption" id="calCaption"></div>
   </div>
 
 </div>
@@ -2557,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-29-679'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-29-680'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -8027,6 +8028,7 @@ function calPickDate(ds){
     _slotLoadEpoch++;
     _setUnitButtonsLocked(true);
     loadSlots();
+    try { const w = document.getElementById('slotsWrap'); if(w && w.style.display !== 'none') w.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(e){} // Build 680: the calendar sits below the list now
   }
 }
 function clearCalPreview(){
@@ -11984,6 +11986,20 @@ async function markBNUnavailable(schedId, bnName, date, shift){
   }
 }
 
+// Build 680: the reactivation toast's breaks sentence, one composer for the admin path and the BN's own.
+// `lost` = the slot times Unavailable deleted (bnOutBreaks_*); `tpl` = her template; only template times still ahead count.
+function _breaksNote680({ started, tpl, lost, shift, who, where }){
+  if(!started) return '';
+  const Who = who === 'your' ? 'Your' : 'Her', she = who === 'your' ? 'you' : 'she', has = who === 'your' ? 'have' : 'has';
+  const list = a => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const lostTxt = lost.length ? `${Who} ${list(lost.map(fmt12))} break${lost.length === 1 ? ' was' : 's were'} cancelled when ${she} went out` : '';
+  const ahead = (tpl || []).filter(t => sortKey(t, shift) > nowKey(shift));
+  if(tpl && tpl.length){
+    if(ahead.length) return ` ${lostTxt ? lostTxt + `; ${who}` : Who} normal times still ahead (${ahead.map(fmt12).join(', ')}) are set — adjust ${where} if tonight differs.`;
+    return ` ${lostTxt ? lostTxt + ' — ' : ''}none of ${who} normal times are still ahead, so no breaks are set — add one ${where} if ${she} ${has} one coming.`;
+  }
+  return lostTxt ? ` ${lostTxt} — re-add ${lost.length === 1 ? 'it' : 'them'} ${where} (+ My Break).` : ` ${who === 'your' ? 'You have' : 'She has'} no normal-breaks template, so no breaks are set — set them ${where}.`;
+}
 async function markBNAvailable(schedId, bnName){
   await new Promise(r => requestAnimationFrame(r)); // let button show 'Processing…'
   showBusy(`Reactivating ${firstName(bnName)}…`);
@@ -12069,7 +12085,12 @@ async function markBNAvailable(schedId, bnName){
     const _tpl679 = getDefaultTemplate(bnName, ShiftType) || [];
     const _rebuild655 = async (nm, returning = false) => { try { const d = getDefaultTemplate(nm, ShiftType); if(d && d.length > 0){ await applyDefaultToShift(nm, dStr, ShiftType, d); if(returning && _started679) await recalculateRotation(nm, dStr, ShiftType); } else await recalculateRotation(nm, dStr, ShiftType); } catch(e){ _rb655.push(firstName(nm)); console.warn('[markBNAvailable] rotation rebuild failed for', nm, e && e.message); } };
     const _rbNote655 = () => _rb655.length ? ` Rotation not rebuilt for ${_rb655.join(', ')} — ↺ Recalculate rotations (grid footer).` : '';
-    const _brkNote679 = () => !_started679 ? '' : (_tpl679.length ? ` Her breaks are back at her normal times (${_tpl679.map(fmt12).join(', ')}) — adjust in My Shift if tonight differs.` : ' She has no normal-breaks template, so no breaks are set — set them in My Shift.');
+    // Build 680: the note names the breaks the outage took (bnOutBreaks_*, written by processBNUnavailability) and only the
+    // template times still ahead; the key is cleared once read.
+    const _outKey680 = `bnOutBreaks_${bnName}_${dStr}_${ShiftType}`;
+    let _lost680 = []; if(_started679){ try { const v = await getState(_outKey680); if(Array.isArray(v)) _lost680 = v; } catch(e){} }
+    const _brkNote679 = () => _breaksNote680({ started: _started679, tpl: _tpl679, lost: _lost680, shift: ShiftType, who: 'her', where: 'in My Shift' });
+    if(_started679 && _lost680.length) setState(_outKey680, []).catch(() => {});
     if(!letKeep){
       // Take back path: delete supplementals so absorbers drop out of
       // rotation, then recompute their rotations, then reactivate BN.
@@ -12413,7 +12434,11 @@ async function toggleSelfAvailability(){
         const _tplSelf679 = getDefaultTemplate(BNS.name, shift) || [];
         const _rebuildSelf655 = async (nm, returning = false) => { try { const d = getDefaultTemplate(nm, shift); if(d && d.length > 0){ await applyDefaultToShift(nm, dt, shift, d); if(returning && _startedSelf679) await recalculateRotation(nm, dt, shift); } else await recalculateRotation(nm, dt, shift); } catch(e){ _rbSelf655.push(firstName(nm)); console.warn('[toggleSelfAvailability] rotation rebuild failed for', nm, e && e.message); } };
         const _rbNoteSelf655 = () => _rbSelf655.length ? ` Rotation not rebuilt for ${_rbSelf655.join(', ')} — ↺ Recalculate rotations (grid footer).` : '';
-        const _brkNoteSelf679 = () => !_startedSelf679 ? '' : (_tplSelf679.length ? ` Your breaks are back at your normal times (${_tplSelf679.map(fmt12).join(', ')}) — adjust below if tonight differs.` : ' You have no normal-breaks template, so no breaks are set — set them below.');
+        // Build 680: see markBNAvailable's note
+        const _outKeySelf680 = `bnOutBreaks_${BNS.name}_${dt}_${shift}`;
+        let _lostSelf680 = []; if(_startedSelf679){ try { const v = await getState(_outKeySelf680); if(Array.isArray(v)) _lostSelf680 = v; } catch(e){} }
+        const _brkNoteSelf679 = () => _breaksNote680({ started: _startedSelf679, tpl: _tplSelf679, lost: _lostSelf680, shift, who: 'your', where: 'below' });
+        if(_startedSelf679 && _lostSelf680.length) setState(_outKeySelf680, []).catch(() => {});
         if(!letKeep){
           // Take back path: delete supplementals, recompute rotations,
           // reactivate BN.
@@ -13101,6 +13126,10 @@ async function processBNUnavailability(schedId, bnName, date, shift, redistribut
     );
     const _ownDel655 = await batchDeleteRows(LISTS.bookings, bnAOwnBreaks.map(b => b.Id)); // Build 655: one request, and it reports
     if(!_ownDel655.ok) toast(`${firstName(bnName)}'s own break rows could not be removed (${_ownDel655.error}) — they will show until a reload or ↺ Recalculate rotations`, true);
+    // Build 680 (Tomas, Nov 29 3:45 AM — Jhaiz 11/28 Noc at 3:40 AM: "no breaks are set — set them in My Shift" named nothing):
+    // remember WHICH of her own breaks this took, so Mark Available can name them. Server state, one write (always, so a
+    // previous outage's list cannot linger); read and cleared by the reactivation; a failed write only costs the names.
+    try { await setState(`bnOutBreaks_${bnName}_${date}_${shift}`, _ownDel655.ok ? bnAOwnBreaks.map(b => normSlot(b.SlotTime)).sort() : []); } catch(e){}
 
     // ── Current shift: existing absorption logic continues below ──
     // Only future uncovered claimed staff breaks on BN-A's units
