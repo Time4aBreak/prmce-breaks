@@ -1980,6 +1980,14 @@ async function applyCoverageLimitsToUpcoming(){
     // Build 645: every group this sweep will re-deal leaves the baseline before the first deal (not group by group — deal 1
     // must not see group 5's old rows either). Hand-shaped groups keep their rows and stay counted.
     overlayMinusRows(_ov, _keys.filter(k => !_handShaped(groups[k]) && groups[k].some(r => r.BreakNurseName)).flatMap(k => groups[k]));
+    // Build 678 (Nov 28 night: after the Nov 26 Clear All every BN's wing history came back with 59 "ghost" entries for a
+    // schedule that no longer existed — the device that did not run the wipe kept its copies, and the next sweep from it
+    // flushed them to the server as `existing` + new): the BNs' wing-history keys are pulled from the server BEFORE the
+    // first deal, as the grid's Save All has since 231 (`_whKeys`) — suggestAssignments only warms (fills a missing key).
+    // A server miss drops the local copy (refresh semantics), so a wiped ledger stays wiped. Fails closed, like 669's
+    // bookings read: no history read, no sweep — the catch below names the phase.
+    _at = 'reading wing history';
+    { const _wh678 = new Set(); _keys.forEach(k => { const sh = k.split('|')[1]; groups[k].forEach(r => { if(r.BreakNurseName) _wh678.add(`bnWingHistory_${r.BreakNurseName}_${sh}`); }); }); if(_wh678.size) await _tmo(syncedLS.refreshMany([..._wh678], true), 30000, 'reading wing history'); }
     for(const key of _keys){
       const rows = groups[key];
       const [d, sh] = key.split('|');
@@ -2549,7 +2557,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-28-677'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-28-678'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -3311,9 +3319,11 @@ const syncedLS = {
     if(before !== next){ localStorage.setItem(k, next); return true; }
     return false;
   },
-  async refreshMany(keys){
+  async refreshMany(keys, strict = false){
     // Build 217: same in-flight-write skip as refresh() — the batched path
     // does its own compare/store, so it needs its own intake filter.
+    // Build 678: `strict` — a caller that must not proceed on unconfirmed local copies (the re-deal sweeps' wing-history
+    // pull) gets the batch failure thrown instead of the fail-open singles fallback (refresh() swallows its own errors).
     const valid = [...new Set(keys.filter(Boolean))].filter(k => !_stateWriteLock[k]);
     if(!valid.length) return [];
     // Build 215: ONE batched round trip instead of N parallel spGet calls.
@@ -3331,6 +3341,7 @@ const syncedLS = {
       valid.forEach((k, i) => { if(syncedLS.applyPulled(k, resultSets[i], _pull646)) changed.push(k); });
       return changed;
     } catch(e){
+      if(strict) throw e; // Build 678
       console.warn('[syncedLS.refreshMany] batch failed, falling back to singles:', e.message);
       const results = await Promise.all(valid.map(k => syncedLS.refresh(k).then(ch => [k, ch])));
       return results.filter(([, ch]) => ch).map(([k]) => k);
@@ -7921,6 +7932,9 @@ async function redealFutureShifts(fromTime, opts = {}){
     (schedByKey[key] = schedByKey[key] || []).push(s);
   }
 
+  // Build 678: the wing history is pulled from the server before the first deal (the same guard as applyCoverageLimitsToUpcoming's,
+  // see the comment there) — a device holding a stale copy must not write a wiped ledger back. Fails closed; the callers' catches name it.
+  { const _wh678 = new Set(); Object.keys(byKey).forEach(k => { const sh = k.split('|')[1]; byKey[k].forEach(n => { if(n) _wh678.add(`bnWingHistory_${n}_${sh}`); }); }); if(_wh678.size) await syncedLS.refreshMany([..._wh678], true); }
   // Deal each future shift in chronological order, threading the overlay.
   const batchCountOverlay = {};
   overlayMinusRows(batchCountOverlay, Object.values(schedByKey).flat()); // Build 645: the rows this re-deal replaces leave the baseline
