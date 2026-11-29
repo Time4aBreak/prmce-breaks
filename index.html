@@ -2549,7 +2549,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-27-675'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-28-677'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6276,7 +6276,7 @@ function setDeviceShared(on){
   _paintDeviceCard(); _paintRememberRow(); _idleLockArm();
   toast(on ? 'This device is now a shared tablet — the portal will lock after 10 idle minutes' : 'This device is no longer marked shared');
 }
-function _paintDeviceCard(){ const b = document.getElementById('deviceSharedBox'); if(b) b.checked = isSharedDevice(); const n = document.getElementById('deviceSharedNote'); if(n) n.textContent = isSharedDevice() ? 'Shared tablet: no Remember box, idle lock on, staff name clears after Submit.' : (_remembered() ? `Your phone: remembered until ${new Date(_remembered().until).toLocaleDateString()} — 🔒 Lock forgets it.` : 'Your own phone: tick "Remember this device" at the gate to skip the password for 30 days.'); }
+function _paintDeviceCard(){ const b = document.getElementById('deviceSharedBox'); if(b) b.checked = isSharedDevice(); const n = document.getElementById('deviceSharedNote'); if(n) n.textContent = isSharedDevice() ? 'Shared tablet: no Remember box, idle lock on, staff name clears after Submit.' : (_remembered() ? `This device: remembered until ${new Date(_remembered().until).toLocaleDateString()} — 🔒 Lock forgets it. (Each device remembers itself; nothing here is shared.)` : 'This device is not remembered: tick "Remember this device" at the gate to skip the password here for 30 days. (Each device remembers itself.)'); } // Build 676 (Tomas, Nov 27 4:20 AM: "will it say that for every device?") — the line names THIS device, not "your phone"
 // Build 659: the gate's two faces — the fields, or "Opening on this remembered device…" while _rememberedUnlock runs.
 function _gateChecking(on){ const f = document.getElementById('portalGateFields'), c = document.getElementById('portalGateChecking'); if(f) f.style.display = on ? 'none' : ''; if(c) c.style.display = on ? 'block' : 'none'; }
 let _remCheckInflight = false;
@@ -21836,6 +21836,38 @@ function nurseWingCount(nurseName, shift, wing){
 // 6N's starvation on three-BN Days gone without a per-unit exception.
 const _dealMaxSpan = () => { try { return _covCfg().maxSpan || 4; } catch(e){ return 4; } };
 const _DEAL_WALK_COST = 0.5;   // Build 421: coverage-days per floor of stretch (see the score below)
+// Build 677 (Tomas, Nov 28: "the break nurses will question why they are being assigned the same units multiple times …
+// before being assigned to other units they haven't been assigned to yet"): a per-nurse-per-unit term. Each unit a BN
+// already holds in her 60-day wing history costs `cost` coverage-days when dealt to her again (an assignment inside
+// `recentDays` counts `recentMult` times), and within a wing the BNs are PERMUTED over the chosen sets to minimise it,
+// so the split and sets the coverage score picked are kept whenever the permutation alone can pay. Measured in the bed
+// (sim-variety.js, 16 weeks, last 12 scored): at 0.25 + 7-day ×3 the nurse×unit Gini fell .197 → .076 (Day) and
+// .218 → .051 (Noc), same-unit-as-last-shift repeats 4.9 → 0.1 and 5.0 → 2.0 per nurse, the most-repeated unit 8 → 6 and
+// 12 → 9 of 36 shifts — with coverage spread, two-High, D-share and walk unchanged. 0.5 and 1.0 broke unit evenness
+// (spread 3–6). Constants, like the walk cost; a setting later if tuning is ever wanted. cost 0 = the 676 dealer.
+const _DEAL_VARIETY = { cost: 0.25, recentDays: 7, recentMult: 3 };
+function _dealUnitCounts(nm, shift, date, memo){
+  const k = `${nm}|${shift}|${date || ''}`;
+  if(memo && memo[k]) return memo[k];
+  const c = {};
+  getNurseWingHistory(nm, shift).filter(e => !date || e.date < date).forEach(e => {
+    const ago = date ? (Date.parse(date + 'T12:00:00') - Date.parse(e.date + 'T12:00:00')) / 86400000 : 99;
+    const wgt = ago <= _DEAL_VARIETY.recentDays ? _DEAL_VARIETY.recentMult : 1;
+    (e.units || e.slots || []).forEach(u => { c[u] = (c[u] || 0) + wgt; });
+  });
+  if(memo) memo[k] = c;
+  return c;
+}
+function _dealPerms(n){ if(n <= 1) return [[...Array(n).keys()]]; const out = []; const rec = (arr, rest) => { if(!rest.length){ out.push(arr); return; } rest.forEach((x, i) => rec([...arr, x], rest.filter((_, j) => j !== i))); }; rec([], [...Array(n).keys()]); return out; }
+// the cheapest assignment of a wing's BNs to its sets by repeat cost (sets ≤ 3 per wing → ≤ 6 permutations)
+function _dealRepeatBest(dN, dp, aN, ap, shift, date, memo){
+  const id = n => [...Array(n).keys()];
+  if(!_DEAL_VARIETY.cost) return { cost: 0, d: id(dN.length), a: id(aN.length) };
+  const cost = (nm, st) => { const c = _dealUnitCounts(nm, shift, date, memo); return st.reduce((acc, e) => acc + (e.units || [e.slot]).reduce((a2, u) => a2 + (c[u] || 0), 0), 0); };
+  const pick = (names, sets) => { let best = null; for(const p of _dealPerms(names.length)){ const c = names.reduce((acc, nm, i) => acc + cost(nm, sets[p[i]]), 0); if(!best || c < best.c) best = { c, p }; } return best || { c: 0, p: [] }; };
+  const d = pick(dN, dp), a = pick(aN, ap);
+  return { cost: d.c + a.c, d: d.p, a: a.p };
+}
 // Build 430: the cap is per-shift in Settings (_acuityCapOn), not a constant here.
 const _DEAL_FLOOR = s => WING_FLOOR[s === 'C_PAIR' ? '3C' : s] || 0;
 
@@ -21877,6 +21909,7 @@ function _dealDisjoint(sets, count){
 }
 function _dealSite({ names, pool, quota, shift, seed, date }){
   const n = names.length;
+  const _nuMemo = {}; // Build 677: per-call memo of the per-nurse unit counts
   const capOn = _acuityCapOn(shift);
   const aPool = pool.filter(e => e.wing === 'A'), dPool = pool.filter(e => e.wing === 'D');
   // Who is owed a D shift: 60-day history, D minus A, most owed first; seeded hash breaks ties.
@@ -21911,7 +21944,9 @@ function _dealSite({ names, pool, quota, shift, seed, date }){
         // 37 → 12 and walk 1.56 → 1.36 at spread 2 unchanged; Day neutral (its
         // gaps are cap-forced — 6N/8N/8S exists because 6N/7N can't). A constant,
         // not a setting: 1 day/floor starves 6N again (spread 10).
-        const dark = darkness(all.flat()) + _DEAL_WALK_COST * walk;
+        // Build 677: the repeat cost, already minimised over the within-wing permutations, joins the score
+        const _rb = _dealRepeatBest(dN, dp, aN, ap, shift, date, _nuMemo);
+        const dark = darkness(all.flat()) + _DEAL_WALK_COST * walk + _DEAL_VARIETY.cost * _rb.cost;
         const balance = Math.abs(dc - n / 2);
         const key = _dealHash(all.map(st => st.map(e => e.slot).join('+')).join('|'), seed) % 9973;
         // a cap-honoring arrangement always beats a forced one.
@@ -21922,8 +21957,8 @@ function _dealSite({ names, pool, quota, shift, seed, date }){
         // changed nothing.
         if(!best || (best.forced && !forced) || (best.forced === forced && (dark < best.dark || (dark === best.dark && (balance < best.balance || (balance === best.balance && (walk < best.walk || (walk === best.walk && key < best.key)))))))){
           best = { dark, walk, balance, key, forced, picks: {}, split: { D: dN, A: aN } };
-          dN.forEach((nm, i) => best.picks[nm] = dp[i]);
-          aN.forEach((nm, i) => best.picks[nm] = ap[i]);
+          dN.forEach((nm, i) => best.picks[nm] = dp[_rb.d[i]]); // Build 677: the permutation that minimised repeats
+          aN.forEach((nm, i) => best.picks[nm] = ap[_rb.a[i]]);
         }
       }
     }
