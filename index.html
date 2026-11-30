@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-29-682'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-30-684'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4883,7 +4883,12 @@ async function previewAndApplyUnitChange(unit, effectiveAt, targetStatus){
       body += `<div style="font-size:.85rem;color:var(--muted);margin-bottom:16px">${unit} resumes ${effectiveLabel}. All future shifts will be re-dealt to fold ${unit} back into coverage — break-nurse assignments may change.</div>`;
     }
 
-    const confirmLabel = (targetStatus === 'closed' && affectedBookings.length) ? `Pause ${unit} & notify ${affectedBookings.length} nurse${affectedBookings.length !== 1 ? 's' : ''}` : `${targetStatus === 'closed' ? 'Pause' : 'Resume'} ${unit} now`;
+    // Build 683 (Tomas, Nov 30 12:08 AM, on the live 682 preview: "might be confusing to say pause now"): a scheduled change's
+    // button says what it does — "Schedule the pause" (the schedule modal's own verb), not "Pause 4A now".
+    const _notify683 = (targetStatus === 'closed' && affectedBookings.length) ? ` & notify ${affectedBookings.length} nurse${affectedBookings.length !== 1 ? 's' : ''}` : '';
+    const confirmLabel = isNow
+      ? `${targetStatus === 'closed' ? 'Pause' : 'Resume'} ${unit}${_notify683 || ' now'}`
+      : `Schedule the ${targetStatus === 'closed' ? 'pause' : 'resume'}${_notify683}`;
     modal.innerHTML = `
       <div style="background:var(--card);border-radius:12px;padding:24px;max-width:440px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
         ${body}
@@ -16323,7 +16328,7 @@ async function renderImportRows(entries, forceReplace = false){
   // roster spellings (e.g. AI extracted "Traijo" but user kept "Traljo").
   // Apply those renames to `entries` so Save All persists the right spelling.
   const extractedNames = [...new Set(entries.map(e => e.name).filter(Boolean))];
-  const renames = addNamesToRoster(extractedNames) || {};
+  const renames = (await addNamesToRoster(extractedNames)) || {}; // 684: awaited (the similar-name dialog)
   if(Object.keys(renames).length){
     entries.forEach(e => { if(renames[e.name]) e.name = renames[e.name]; });
   }
@@ -23426,7 +23431,44 @@ function namesSimilar(a, b){
   return false;
 }
 
-function addNamesToRoster(names){
+// Build 684 (Tomas, Nov 30 2:29 AM "go" — the Nov 20 review's name-merge row): the similar-name question is the app's own
+// dialog, three buttons, instead of a browser prompt() pre-filled with "1 — keep existing". On a phone Enter / Cancel / a tap
+// beside the prompt all answered "1", which rewrote the new name onto the existing nurse — right for the extractor's OCR
+// variants (Traijo/Traljo, build 197), wrong now that names arrive typed or pasted exactly, where a two-letter neighbour
+// ("Lee, Amy" / "Lee, Ann") is as likely a different person. The safe choice — add both, nobody's history touched — is the
+// primary button; both merges are explicit taps. Resolves 'keep' | 'use' | 'both'. The modal has no backdrop dismiss.
+function _askSimilarName684(extracted, existing){
+  return new Promise(resolve => {
+    const modal = document.getElementById('customConfirmModal');
+    const msgEl = document.getElementById('customConfirmMsg');
+    const okBtn = document.getElementById('customConfirmOk');
+    const cancelBtn = document.getElementById('customConfirmCancel');
+    msgEl.innerHTML = `<div style="font-size:.9rem;line-height:1.5"><strong>${escHTML(extracted)}</strong> looks like <strong>${escHTML(existing)}</strong>, who is already on the roster.<br><br>Same person, or two different nurses?</div>`;
+    okBtn.textContent = 'Different people — add both';
+    okBtn.className = 'btn btn-primary';
+    cancelBtn.textContent = `Same person — keep “${existing}”`;
+    cancelBtn.className = 'btn btn-ghost';
+    const useBtn = document.createElement('button');
+    useBtn.className = 'btn btn-ghost';
+    useBtn.style.width = '100%';
+    useBtn.textContent = `Same person — use “${extracted}” instead`;
+    const btnWrap = cancelBtn.parentNode;
+    [...btnWrap.children].forEach(child => { if(child !== okBtn && child !== cancelBtn) child.remove(); });
+    btnWrap.appendChild(useBtn);
+    modal.style.display = 'flex';
+    const cleanup = (result) => {
+      modal.style.display = 'none';
+      useBtn.remove();
+      okBtn.onclick = null; cancelBtn.onclick = null; useBtn.onclick = null;
+      resolve(result);
+    };
+    okBtn.onclick = () => cleanup('both');
+    cancelBtn.onclick = () => cleanup('keep');
+    useBtn.onclick = () => cleanup('use');
+  });
+}
+
+async function addNamesToRoster(names){ // Build 684: async — the similar-name question is awaited
   const pending = []; // names that need clarification
   // Track renames we apply so callers can rewrite their entry objects to
   // match the chosen canonical spelling. Without this, the extracted
@@ -23454,13 +23496,10 @@ function addNamesToRoster(names){
     }
   });
 
-  // Process pending clarifications one at a time
+  // Process pending clarifications one at a time (684: the in-app dialog; was prompt() "1/2/3", default 1)
   for(const { extracted, existing, raw } of pending){
-    const response = prompt(
-      `Two similar names were found — which is correct?\n\n  1 — Keep "${existing}" (existing)\n  2 — Use "${extracted}" (new version) and replace existing\n  3 — These are different people, add both\n\nEnter 1, 2, or 3:`,
-      '1'
-    );
-    if(response === '2'){
+    const response = await _askSimilarName684(extracted, existing);
+    if(response === 'use'){
       // Replace existing with new version. Any previously-saved BNSchedule
       // rows under "existing" stay under that spelling — caller's rename
       // map handles only this batch. (Cleanup of stale BNSchedule rows is
@@ -23472,12 +23511,12 @@ function addNamesToRoster(names){
       // Also map the existing spelling to the new one in case it appears
       // in this batch via some prior path.
       if(existing !== extracted) renames[existing] = extracted;
-    } else if(response === '3'){
+    } else if(response === 'both'){
       // Different people — add both. No rename: keep AI's spelling.
       if(!importedNames.includes(extracted)) importedNames.push(extracted);
       if(extracted !== raw) renames[raw] = extracted;
     } else {
-      // response === '1' or anything else — keep existing, snap extracted to it.
+      // response === 'keep' — keep existing, snap extracted to it.
       // This is the case Tomas hits with Traijo → Traljo: roster keeps Traljo,
       // and the extracted entries in this batch get renamed to Traljo too.
       renames[raw] = existing;
@@ -23716,10 +23755,10 @@ function updateManualAddState(){
   if(btn){ btn.disabled = !canonical; btn.textContent = canonical ? `Add ${canonical}` : 'Add'; }
 }
 
-function addManualName(){
+async function addManualName(){ // 684: async — the similar-name dialog is awaited before the toast
   const canonical = _voceraToCanonical((document.getElementById('manualVoceraName')||{}).value);
   if(!canonical) return;
-  addNamesToRoster([canonical]);
+  await addNamesToRoster([canonical]);
   toggleManualName();
   toast(`${canonical} added.`);
 }
