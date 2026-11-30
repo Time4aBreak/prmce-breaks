@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-30-685'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-30-686'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -2829,6 +2829,7 @@ function _newRid(){ return Date.now().toString(36) + '-' + Math.random().toStrin
 function _withRid(params){ return (params && RID_ACTIONS[params.action] && !params.rid) ? Object.assign({ rid: _newRid() }, params) : params; }
 async function gasCallPost(params){
   params = _withRid(params); // Build 651
+  if(params && RID_ACTIONS[params.action]) _rmClear(); // 686: a write by POST clears the cascade read memo too
   // POST variant for large payloads that exceed GET URL length limits
   const body = new URLSearchParams({...params, token: REQUEST_TOKEN});
   const r = await fetchWithTimeout(GAS_URL, 90000, {
@@ -2843,9 +2844,43 @@ async function gasCallPost(params){
   return d;
 }
 
+// Build 686 (Tomas, Nov 30 3:58 AM "go" — the cascade timer on Mark Unavailable 47 req / 32 s and Mark Available 60 / 56 s, 0
+// failed; the bed's request map: ~40% of each cascade re-reads what it read seconds earlier — the BN's own row ×5, the day's
+// schedule ×3–4, the day's bookings ×3–4, the recompute's 3-day batch ×2, at ~1.8 s a round trip): THE CASCADE READ MEMO. While
+// the busy overlay is up (showBusy → hideBusy), an identical read — same sheet + filter, or the same batchGet — is served from
+// its first result, in flight or landed; every WRITE (any RID action, GET or POST) clears the memo, so a read after a write is
+// always fresh; an entry older than RM_TTL_MS is refetched (a modal wait inside a cascade is bounded); a failed read is not
+// kept. Each caller receives its own structural clone, so one helper's in-place edits (a parsed Units, a padded SlotTime)
+// never reach another. Off outside a busy wait: idle polling and plain screens behave exactly as before. getRevision stays on
+// its own 2.5-s memo (614). The witness is the cascade timer: fewer requests, the same after-effects.
+const RM_TTL_MS = 15000;
+const _rm686 = { on: false, map: new Map(), hits: 0, misses: 0 };
+function _rmKey(params){
+  if(!params) return null;
+  if(params.action === 'get') return `get|${params.sheet}|${params.filter || ''}`;
+  if(params.action === 'batchGet') return `batchGet|${params.queries || ''}`;
+  return null;
+}
+function _rmBegin(){ if(!_rm686.on){ _rm686.on = true; _rm686.map.clear(); _rm686.hits = 0; _rm686.misses = 0; } }
+function _rmEnd(){ _rm686.on = false; _rm686.map.clear(); }
+function _rmClear(){ _rm686.map.clear(); }
+const _rmClone = d => { try { return JSON.parse(JSON.stringify(d)); } catch(e){ return d; } };
 async function gasCall(params, retries=API_MAX_RETRIES){
   if(SIM_MODE) throw new Error('gasCall called in SIM_MODE');
   params = _withRid(params); // Build 651: one id for every attempt of this call
+  if(RID_ACTIONS[params.action]) _rmClear(); // 686: a write — anything read before it may now be stale
+  const _k = _rm686.on ? _rmKey(params) : null;
+  if(!_k) return _gasCallRaw686(params, retries);
+  const hit = _rm686.map.get(_k);
+  if(hit && performance.now() - hit.at < RM_TTL_MS){ _rm686.hits++; return hit.p.then(_rmClone); }
+  _rm686.misses++;
+  const p = _gasCallRaw686(params, retries);
+  const entry = { at: performance.now(), p };
+  _rm686.map.set(_k, entry);
+  p.catch(() => { if(_rm686.map.get(_k) === entry) _rm686.map.delete(_k); });
+  return p.then(_rmClone);
+}
+async function _gasCallRaw686(params, retries){
   const url = GAS_URL + '?' + new URLSearchParams({...params, token: REQUEST_TOKEN}).toString();
   let lastErr;
   for(let attempt = 0; attempt <= retries; attempt++){
@@ -15911,9 +15946,11 @@ function showBusy(msg){
   _busyNotePhase(msg);
   document.getElementById('busyMsg').textContent = msg || 'Working…';
   el.style.display = 'flex';
+  _rmBegin(); // 686: the cascade read memo lives while the overlay is up
   _busyPaint();
 }
 function hideBusy(){
+  _rmEnd(); // 686
   const el = document.getElementById('busyOverlay');
   if(el) el.style.display = 'none';
   if(_busy.timer){ clearInterval(_busy.timer); _busy.timer = null; }
