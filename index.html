@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-29-681'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-29-682'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4360,7 +4360,7 @@ async function _tick3CSignupFlag(){
 // Build 625: `onlyThroughMs` — recompute only shifts whose nominal start is at or before that moment (the in-progress /
 // straddling ones); every later shift is re-dealt whole by commitUnitChange's redealFutureShifts, so touching it here
 // was double work (the 6A reopen: 38 requests; the 3C flip: 319).
-const _shiftStartedBy = (s, ms) => ms == null || (+slotDateTime(String(s.ShiftDate).slice(0, 10), s.ShiftType === 'Day' ? '0800' : '2000', s.ShiftType) <= ms);
+const _shiftStartedBy = (s, ms) => ms == null || (+slotDateTime(String(s.ShiftDate).slice(0, 10), s.ShiftType === 'Day' ? '0800' : '2000', s.ShiftType) < ms); // 682: a shift starting AT the time is the re-deal's (was <=)
 async function recompute3CAffectedRotations(onlyThroughMs = null, schedRowsP = null){
   try {
     const t = activeShiftFloor();
@@ -4808,7 +4808,7 @@ async function previewAndApplyUnitChange(unit, effectiveAt, targetStatus){
         if(s.Status === 'inactive' || String(s.IsSupplemental) === '1') return false;
         if(s.ShiftType !== 'Day' && s.ShiftType !== 'Noc') return false;
         const st = +slotDateTime((s.ShiftDate||'').slice(0,10), s.ShiftType === 'Day' ? '0800' : '2000', s.ShiftType);
-        return st > effectiveAt.getTime();
+        return st >= effectiveAt.getTime(); // Build 682: a shift starting AT the time belongs to the re-deal (redealFutureShifts agrees)
       });
     }
     // (No open-branch flag needed: the open modal body renders its own
@@ -4824,35 +4824,44 @@ async function previewAndApplyUnitChange(unit, effectiveAt, targetStatus){
       : '<span style="color:var(--muted)">None</span>';
     const effectiveLabel = isNow ? 'now' : _fmtUnitDateTime(effectiveAt);
 
-    // Split affected BNs the same way the commit does: in-progress / straddling
-    // shifts (start <= effectiveAt) get the surgical swap and are itemized;
-    // fully-future shifts are re-dealt, so they're covered by one honest summary
-    // line rather than per-BN "still covers X" (which the re-deal doesn't honor
-    // — it rebalances the whole shift).
-    const _inProgImpacts = bnImpacts.filter(i =>
-      +slotDateTime(i.date, i.shift === 'Day' ? '0800' : '2000', i.shift) <= effectiveAt.getTime());
+    // Split affected BNs the same way the commit does. Build 682 (Tomas, Nov 29 11:11 PM, option 1 — bed probe-sched-pause P1/P2/P3):
+    // a SCHEDULED change goes by shift start. Shifts starting at or after the time are re-dealt (one summary line); a shift
+    // already dealt that merely RUNS THROUGH the time (Day 11-07 under a Sat 8 PM pause; Fri Noc under a Sat 8 AM one) is
+    // left as dealt — the unit is open until the time — and is listed as such. The surgical swap (unit out now, substitute
+    // picker) is for a change made NOW, on the shift underway: until 682 the swap bucket was "start <= effectiveAt", which on a
+    // future day caught the running-through shift and stripped the unit for its whole length (8N open all Saturday, nobody
+    // holding it). The 625 cost stands for the tail: after a mid-shift time the BN's rotation keeps the unit until touched.
+    const _effMs682 = effectiveAt.getTime();
+    const _startOf682 = i => +slotDateTime(i.date, i.shift === 'Day' ? '0800' : '2000', i.shift);
+    const _inProgImpacts = isNow ? bnImpacts.filter(i => _startOf682(i) <= _effMs682) : [];
+    const _throughImpacts682 = isNow ? [] : bnImpacts.filter(i => _startOf682(i) < _effMs682);
     const _ipLines = _inProgImpacts.map(i =>
       i.hasOtherUnits
         ? `• ${escHTML(firstName(i.bn))} (${i.shift} ${i.date.slice(5)}): ${escHTML(unit)} removed, still covers ${escHTML(i.otherUnits.join(', '))}`
         : `⚠️ ${escHTML(firstName(i.bn))} (${i.shift} ${i.date.slice(5)}): <strong>only covers ${escHTML(unit)} — needs reassignment</strong>`);
+    const _untilTxt682 = fmt12(`${String(effectiveAt.getHours()).padStart(2, '0')}${String(effectiveAt.getMinutes()).padStart(2, '0')}`);
+    const _throughLines682 = _throughImpacts682.map(i =>
+      i.hasOtherUnits
+        ? `• ${escHTML(firstName(i.bn))} (${i.shift} ${i.date.slice(5)}) runs through the pause — keeps ${escHTML(unit)} until ${_untilTxt682}`
+        : `⚠️ ${escHTML(firstName(i.bn))} (${i.shift} ${i.date.slice(5)}) <strong>only covers ${escHTML(unit)}</strong> — keeps it until ${_untilTxt682}, then has no unit; reassign her then`);
     // Build 213: absorbed-coverage strips are itemized with the in-progress
     // impacts — closing a supp-held unit must not silently edit the absorber.
     const _stripLines = suppStrips.map(st =>
       `• ${escHTML(firstName(st.absorber))} — absorbed coverage of ${unit} (for ${escHTML(firstName(st.coveredFrom || '?'))}) ends; breaks already covered stay credited to ${escHTML(firstName(st.absorber))}`);
     const _futureLine = hasFutureRedeal
-      ? `<div style="margin-top:${(_ipLines.length || _stripLines.length) ? '8px' : '0'}"><strong>Future shifts:</strong> all shifts from ${effectiveLabel} will be re-dealt to rebalance coverage — break-nurse assignments may change, including on units other than ${unit}.</div>`
+      ? `<div style="margin-top:${(_ipLines.length || _throughLines682.length || _stripLines.length) ? '8px' : '0'}"><strong>Future shifts:</strong> all shifts from ${effectiveLabel} will be re-dealt to rebalance coverage — break-nurse assignments may change, including on units other than ${unit}.</div>`
       : '';
-    const bnLines = (_ipLines.length || _stripLines.length || _futureLine)
-      ? [..._ipLines, ..._stripLines].join('<br>') + _futureLine
+    const bnLines = (_ipLines.length || _throughLines682.length || _stripLines.length || _futureLine)
+      ? [..._ipLines, ..._throughLines682, ..._stripLines].join('<br>') + _futureLine
       : '<span style="color:var(--muted)">None</span>';
 
     const headerText = targetStatus === 'closed'
       ? `Pausing ${unit} ${isNow ? 'now' : `at ${_fmtUnitDateTime(effectiveAt)}`} will:`
       : `Resuming ${unit} ${isNow ? 'now' : `at ${_fmtUnitDateTime(effectiveAt)}`}`;
-    const nothingAffected = targetStatus === 'closed' && !affectedBookings.length && !_inProgImpacts.length && !suppStrips.length && !hasFutureRedeal;
+    const nothingAffected = targetStatus === 'closed' && !affectedBookings.length && !_inProgImpacts.length && !_throughImpacts682.length && !suppStrips.length && !hasFutureRedeal;
 
-    // Store for confirm handler
-    window._pendingUnitChange = { unit, effectiveAt, effectiveIso, targetStatus, affectedBookings, bnImpacts, suppStrips };
+    // Store for confirm handler (682: isNow travels with it, so the commit splits the shifts exactly as this preview did)
+    window._pendingUnitChange = { unit, effectiveAt, effectiveIso, targetStatus, affectedBookings, bnImpacts, suppStrips, isNow };
 
     _closeUnitStatusModal();
     const modal = document.createElement('div');
@@ -4949,11 +4958,16 @@ async function commitUnitChange(){
       // 2a: split affected BNs by whether their shift has already started.
       // In-progress / straddling shifts (nominal start <= effectiveAt) keep the
       // surgical swap below — you can't re-deal a shift already underway.
-      // Fully-future shifts (start > effectiveAt) are dropped from the surgical
+      // Fully-future shifts (start >= effectiveAt) are dropped from the surgical
       // path and handled by redealFutureShifts after, which re-deals the whole
       // shift around the closure.
+      // Build 682: the swap is for a change made NOW. A scheduled change touches no shift that starts before its time — such a
+      // shift runs through the pause with the unit open and stays as dealt (the preview said so); shifts starting at or after
+      // the time are re-dealt below. Before 682 a Sat 8 PM pause scheduled on Thursday swapped Saturday's DAY shift (start
+      // 08:00 <= 20:00) and left 8N open all day with nobody on it. isNow comes from the preview so both split alike.
       const _effMs = pending.effectiveAt.getTime();
-      const _inProgressImpacts = pending.bnImpacts.filter(i => {
+      const _isNow682 = pending.isNow !== undefined ? !!pending.isNow : ((_effMs - Date.now()) < 60*1000);
+      const _inProgressImpacts = !_isNow682 ? [] : pending.bnImpacts.filter(i => {
         const startMs = +slotDateTime(i.date, i.shift === 'Day' ? '0800' : '2000', i.shift);
         return !(startMs > _effMs);
       });
@@ -5118,7 +5132,7 @@ async function commitUnitChange(){
         }
       }
 
-      // 2a: re-deal every fully-future shift (nominal start after effectiveAt)
+      // 2a: re-deal every fully-future shift (nominal start at or after effectiveAt — 682)
       // in one batched pass so the closure is folded in — the in-progress /
       // straddling shift was handled surgically above. redealFutureShifts reads
       // the now-written unit status, so the closed unit drops from the future
@@ -5190,7 +5204,7 @@ async function commitUnitChange(){
           // Determine the BN's shift window vs reopen time
           const shiftStart = slotDateTime(e.date, e.shift === 'Day' ? '0800' : '2000', e.shift);
           const shiftEnd = slotDateTime(e.date, e.shift === 'Day' ? '2030' : '0830', e.shift);
-          if(reopenAt < shiftStart) futureSubs.push(e);
+          if(reopenAt <= shiftStart) futureSubs.push(e); // 682: a shift starting AT the reopen is future (re-dealt below), not mid-shift
           else if(reopenAt > shiftEnd) pastSubs.push(e);
           else midShiftSubs.push(e);
         }
@@ -7945,9 +7959,11 @@ async function redealFutureShifts(fromTime, opts = {}){
     const shift = s.ShiftType;
     if(shift !== 'Day' && shift !== 'Noc') continue;
     const date = (s.ShiftDate || '').slice(0, 10);
-    // Future only: nominal shift start (8AM Day / 8PM Noc) strictly after fromTime.
+    // Future only: nominal shift start (8AM Day / 8PM Noc) at or after fromTime. Build 682: AT counts (was strictly after) — a
+    // resume scheduled for 8:00 AM, the modal's default, left that day's Day shift un-dealt (bed probe-sched-pause P2); for the
+    // live callers fromTime is Date.now() and the equality never occurs.
     const startMs = +slotDateTime(date, shift === 'Day' ? '0800' : '2000', shift);
-    if(!(startMs > fromTime)) continue;
+    if(startMs < fromTime) continue;
     const key = `${date}|${shift}`;
     (byKey[key] = byKey[key] || []).push(s.BreakNurseName);
     (schedByKey[key] = schedByKey[key] || []).push(s);
