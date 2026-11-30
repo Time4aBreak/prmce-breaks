@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-30-684'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-30-685'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -12031,15 +12031,37 @@ async function markBNUnavailable(schedId, bnName, date, shift){
 // `lost` = the slot times Unavailable deleted (bnOutBreaks_*); `tpl` = her template; only template times still ahead count.
 function _breaksNote680({ started, tpl, lost, shift, who, where }){
   if(!started) return '';
+  // Build 685 (Tomas, Nov 30 3:20 AM "let's do 680 toast" — the nit queued at the 680 witness): a cancelled break that is also a
+  // normal time still ahead is "set again", said once (680 listed it twice: "6:35 AM … was cancelled; your normal times still
+  // ahead (6:35 AM) are set"). A cancelled break that is NOT a normal time, and is still ahead, gets a re-add hint; one already
+  // past is only reported. Singular/plural follow the counts. Who/she/where carry the self ("your", "below") and admin ("her",
+  // "in My Shift") voices as before.
   const Who = who === 'your' ? 'Your' : 'Her', she = who === 'your' ? 'you' : 'she', has = who === 'your' ? 'have' : 'has';
   const list = a => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-  const lostTxt = lost.length ? `${Who} ${list(lost.map(fmt12))} break${lost.length === 1 ? ' was' : 's were'} cancelled when ${she} went out` : '';
-  const ahead = (tpl || []).filter(t => sortKey(t, shift) > nowKey(shift));
+  const isAre = a => a.length === 1 ? 'is' : 'are', itThem = a => a.length === 1 ? 'it' : 'them';
+  const stillAhead = t => sortKey(t, shift) > nowKey(shift);
+  const L = (lost || []).map(normSlot);
+  const ahead = (tpl || []).map(normSlot).filter(stillAhead);
+  const lostTxt = L.length ? `${Who} ${list(L.map(fmt12))} break${L.length === 1 ? ' was' : 's were'} cancelled when ${she} went out` : '';
+  const again = L.filter(t => ahead.includes(t));                      // cancelled, and a normal time still ahead → set again by the template
+  const gone = L.filter(t => !ahead.includes(t) && stillAhead(t));     // cancelled, not a normal time, still ahead → worth re-adding
+  const extra = ahead.filter(t => !L.includes(t));                     // normal times ahead that were not among the cancelled
+  const readd = gone.length ? `re-add ${list(gone.map(fmt12))} ${where} if ${she} still want${who === 'your' ? '' : 's'} ${itThem(gone)}, or adjust if tonight differs.` : `adjust ${where} if tonight differs.`;
   if(tpl && tpl.length){
-    if(ahead.length) return ` ${lostTxt ? lostTxt + `; ${who}` : Who} normal times still ahead (${ahead.map(fmt12).join(', ')}) are set — adjust ${where} if tonight differs.`;
+    if(ahead.length){
+      if(!L.length) return ` ${Who} normal time${ahead.length === 1 ? '' : 's'} still ahead (${ahead.map(fmt12).join(', ')}) ${isAre(ahead)} set — ${readd}`;
+      let out = lostTxt;
+      if(again.length && again.length === L.length) out += ` and ${isAre(L)} set again`;
+      else if(again.length) out += `; ${list(again.map(fmt12))} ${isAre(again)} set again`;
+      if(extra.length) out += again.length
+        ? `, along with ${who} other normal time${extra.length === 1 ? '' : 's'} still ahead (${extra.map(fmt12).join(', ')})`
+        : `; ${who} normal time${extra.length === 1 ? '' : 's'} still ahead (${extra.map(fmt12).join(', ')}) ${isAre(extra)} set`;
+      return ` ${out} — ${readd}`;
+    }
     return ` ${lostTxt ? lostTxt + ' — ' : ''}none of ${who} normal times are still ahead, so no breaks are set — add one ${where} if ${she} ${has} one coming.`;
   }
-  return lostTxt ? ` ${lostTxt} — re-add ${lost.length === 1 ? 'it' : 'them'} ${where} (+ My Break).` : ` ${who === 'your' ? 'You have' : 'She has'} no normal-breaks template, so no breaks are set — set them ${where}.`;
+  if(!lostTxt) return ` ${who === 'your' ? 'You have' : 'She has'} no normal-breaks template, so no breaks are set — set them ${where}.`;
+  return gone.length ? ` ${lostTxt} — re-add ${itThem(gone)} ${where} (+ My Break).` : ` ${lostTxt}.`;
 }
 async function markBNAvailable(schedId, bnName){
   await new Promise(r => requestAnimationFrame(r)); // let button show 'Processing…'
