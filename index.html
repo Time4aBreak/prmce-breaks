@@ -1042,10 +1042,10 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
     <div style="margin-bottom:16px;padding:14px;border-radius:10px;border:1.5px solid var(--border);background:var(--bg)">
       <div style="font-size:.82rem;font-weight:600;margin-bottom:8px">Transfer to:</div>
       <div style="display:flex;gap:8px">
-        <input type="text" id="transferStagingName" placeholder="Their Vocera name" autocomplete="off" autocapitalize="words" style="flex:1;padding:8px 10px;font-size:.9rem"/>
+        <input type="text" id="transferStagingName" placeholder="Nurse's Vocera name" autocomplete="off" autocapitalize="words" style="flex:1;padding:8px 10px;font-size:.9rem"/>
         <input type="hidden" id="transferStagingExt" value=""/><!-- Build 563: no code on a row made for someone else -->
       </div>
-      <div style="font-size:.74rem;color:var(--muted);margin-top:6px">They'll see the break under their name. To change it later they call you — you cancel or transfer it from My Shift.</div>
+      <div style="font-size:.74rem;color:var(--muted);margin-top:6px">The break shows under that nurse's name. To change it later, that nurse calls you — you cancel or transfer it from My Shift.</div>
       <div id="transferStagingErr" style="display:none;color:var(--red);font-size:.78rem;margin-top:6px"></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px">
@@ -1588,7 +1588,7 @@ async function saveAcuityCfg(btn){
     await syncedLS.set('acuityConfig', cfg);
     toast('✓ Saved — new deals use it from now on');
     if(before !== JSON.stringify(_acuityCfg())){
-      if(await customConfirm('The more-demanding units changed. Apply this to already-scheduled shifts (tomorrow forward) by re-dealing, or keep those as they are and use it for future scheduling only?', 'Re-deal upcoming', 'Keep as scheduled')){
+      if(await customConfirm('The more-demanding units changed. Apply this to already-scheduled shifts (tomorrow forward) by re-dealing, or keep those unchanged and use it for future scheduling only?', 'Re-deal upcoming', 'Keep as scheduled')){
         await applyCoverageLimitsToUpcoming();
       }
       if(typeof loadAssignments === 'function') loadAssignments();
@@ -1720,7 +1720,7 @@ async function saveSlotCfg(btn){
     await syncedLS.set('slotConfig', cfg);
     initSlotCard();
     if(before !== JSON.stringify(_slotCfg())){
-      toast('✓ Slot windows saved — rotations dealt from now on use them. ↻ Re-deal upcoming applies them to the week.');
+      toast('✓ Slot windows saved — rotations dealt from now on use the new windows. ↻ Re-deal upcoming applies the new windows to the week.');
       try { if(S.unit) loadSlots(true); } catch(e){}
       try { if(typeof BNS !== 'undefined' && BNS.name) loadBNConfirm(); } catch(e){}
     } else toast('✓ Saved (no change)');
@@ -2177,7 +2177,7 @@ async function saveRampCfg(btn){
     toast(_dry ? `✓ Saved — but heads up: ${_dry}` : '✓ Limits saved — staff screens pick this up within a minute', !!_dry);
     // Build 327: coverage numbers changed → ask when to apply.
     if(_covBefore !== JSON.stringify(_covCfg())){
-      if(await customConfirm('Unit counts changed. Apply them to already-scheduled shifts (tomorrow forward) by re-dealing, or keep those as they are and use the new counts for future scheduling only?', 'Re-deal upcoming', 'Keep as scheduled')){
+      if(await customConfirm('Unit counts changed. Apply the new counts to already-scheduled shifts (tomorrow forward) by re-dealing, or keep those unchanged and use the new counts for future scheduling only?', 'Re-deal upcoming', 'Keep as scheduled')){
         await applyCoverageLimitsToUpcoming();
       }
     }
@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-01-689'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-01-691'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4878,7 +4878,7 @@ async function previewAndApplyUnitChange(unit, effectiveAt, targetStatus){
     const _throughLines682 = _throughImpacts682.map(i =>
       i.hasOtherUnits
         ? `• ${escHTML(firstName(i.bn))} (${i.shift} ${i.date.slice(5)}) runs through the pause — keeps ${escHTML(unit)} until ${_untilTxt682}`
-        : `⚠️ ${escHTML(firstName(i.bn))} (${i.shift} ${i.date.slice(5)}) <strong>only covers ${escHTML(unit)}</strong> — keeps it until ${_untilTxt682}, then has no unit; reassign her then`);
+        : `⚠️ ${escHTML(firstName(i.bn))} (${i.shift} ${i.date.slice(5)}) <strong>only covers ${escHTML(unit)}</strong> — keeps it until ${_untilTxt682}, then has no unit; reassign ${escHTML(firstName(i.bn))} then`);
     // Build 213: absorbed-coverage strips are itemized with the in-progress
     // impacts — closing a supp-held unit must not silently edit the absorber.
     const _stripLines = suppStrips.map(st =>
@@ -5603,7 +5603,7 @@ function reopenCoveragePicker(unit, date, shift, candidates, subContext){
     // (matching the absorption/transfer wing rule); to use anyone else, leave
     // the unit uncovered and add it manually from that nurse's Edit.
     const wing = getUnitWing(unit);
-    const wingHint = `<div style="font-size:.78rem;color:var(--muted);margin:2px 0 12px;line-height:1.4">Only Wing-${wing} nurses are shown. To use anyone else, leave ${unit} uncovered and add it from their Edit.</div>`;
+    const wingHint = `<div style="font-size:.78rem;color:var(--muted);margin:2px 0 12px;line-height:1.4">Only Wing-${wing} nurses are shown. To use anyone else, leave ${unit} uncovered and add it from that nurse's Edit.</div>`;
 
     modal.innerHTML = `
       <div style="background:var(--card);border-radius:12px;padding:24px;max-width:420px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
@@ -5661,7 +5661,7 @@ function promptSubstitutePicker(closingUnit, bnName, date, shift, candidates, su
         <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px">${unitButtons}</div>
         ${wingHint}
         <button type="button" class="btn btn-ghost" id="_spNone">No substitute — just drop ${closingUnit}</button>
-        ${opts.cancel ? '<button type="button" class="btn btn-ghost" id="_spCancel" style="margin-top:8px;color:var(--muted)">Cancel — keep things as they are</button>' : ''}
+        ${opts.cancel ? '<button type="button" class="btn btn-ghost" id="_spCancel" style="margin-top:8px;color:var(--muted)">Cancel — change nothing</button>' : ''}
       </div>`;
     document.body.appendChild(modal);
 
@@ -6511,7 +6511,7 @@ function showSubTab(name, btn){
     const activeSub = document.querySelector('.subtab.active');
     const isLeavingBN = activeSub && activeSub.id === 'subtab-bn' && name !== 'bn';
     if(isLeavingBN){
-      if(!confirm(`You have ${_prodLogStaged.size} unsaved Productivity Log change${_prodLogStaged.size!==1?'s':''}. Leaving this tab will discard them. Continue?`)){
+      if(!confirm(`You have ${_prodLogStaged.size} unsaved Productivity Log change${_prodLogStaged.size!==1?'s':''}. Leaving this tab will discard those changes. Continue?`)){
         return;
       }
       _prodLogStaged.clear();
@@ -6644,7 +6644,7 @@ function showTab(name, btn){
     const currentTab = document.querySelector('.tab.active');
     const isLeavingPortal = currentTab && currentTab.id === 'tab-portal' && name !== 'portal';
     if(isLeavingPortal){
-      if(!confirm(`You have ${_prodLogStaged.size} unsaved Productivity Log change${_prodLogStaged.size!==1?'s':''}. Leaving this tab will discard them. Continue?`)){
+      if(!confirm(`You have ${_prodLogStaged.size} unsaved Productivity Log change${_prodLogStaged.size!==1?'s':''}. Leaving this tab will discard those changes. Continue?`)){
         return;
       }
       _prodLogStaged.clear();
@@ -6777,6 +6777,7 @@ function pickUnit(u){
   if(slotsList){ slotsList.innerHTML = ''; slotsList.dataset.lastHtml = ''; }
   _slotRenderCache = null;
   _otherSlotRenderCache = null;
+  S.histOpen690 = false; // Build 690: history folds again on a new unit
   updateNameCardState();
   updateNameCardVisibility();
   checkWrongUnit(u);
@@ -6924,6 +6925,7 @@ function selectStaffShift(sh){
   S.pendingCancels.clear();
   S.pendingTransfers.clear();
   S.pickerOpenFor = null;
+  S.histOpen690 = false; // Build 690
   updateSubmitBar();
   renderShiftPill();
   updateNameCardState();
@@ -9213,7 +9215,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       overlapSlots.forEach(s => { if(!_slotBNMap[s]) _slotBNMap[s] = _oppBNFirst; });
     }
 
-    let html='';
+    let html='', _hist690 = '';
     future.forEach(slot=>{
       const booking0=bMap[slot];
 
@@ -9274,7 +9276,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       if(!isTaken && !isMine){
         if(_pastPreview)                  { canClaim=false; lockReason='Past day'; } // Build 561
         else if(!shiftWindowOpen)         { canClaim=false; lockReason=openLabel; }
-        else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason='Enter name + code'; }
+        else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason='Enter name + code above'; }
         else if(!canClaimMore)            { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; }
         else                              { canClaim=true; }
       }
@@ -9349,13 +9351,15 @@ async function _loadSlotsCore(silent=false, opts={}){
       } else if(canClaim){
         actionHtml = `<button class="btn btn-primary btn-sm" onclick="togglePending('${slot}', null, '${_bnEsc}')">+ Select</button>`;
       }
-      html+=`<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}" style="${rowStyle}">
+      const _rowHtml690 = `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}" style="${rowStyle}">
         <div class="slot-time" style="${timeStyle}">${fmt12(slot)}</div>
         <div class="slot-name ${booking||isPending?'filled':''}">${nameCellHtml}</div>
         <div>${actionHtml}</div>
       </div>`;
+      if(isPastSlot) _hist690 += _rowHtml690; else html += _rowHtml690; // Build 690: a past (claimed) row goes under "Review Shift History"
       }); // Build 287: end per-stream
     });
+    html = _histFold690(_hist690) + html; // Build 690
     // Stale-callback guard: if a newer loadSlots() invocation has started,
     // bail BEFORE touching the DOM. Previously this check ran AFTER the
     // innerHTML assignment, which meant a stale call could repaint with
@@ -9375,7 +9379,8 @@ async function _loadSlotsCore(silent=false, opts={}){
     _slotRenderCache = {
       future, bMap, bnBreaks, nurseName, nurseExt: document.getElementById('nurseExt').value.trim(),
       covering, oppCovering, shift, overlapRange,
-      viewDate: dt // Build 347: the loader's date local is dt — 346 referenced a name that didn't exist (dateStr), crashing the render
+      viewDate: dt, // Build 347: the loader's date local is dt — 346 referenced a name that didn't exist (dateStr), crashing the render
+      shiftIsActive // Build 690: the repaint folds past rows the same way
     };
     // Build 614: this load's baseline for the tick's gate (see _revP614 above)
     _revP614.then(r => { if(_ep317 !== _slotLoadEpoch || !r) return; if(r.BNBookings || r.BNSchedule) _slotsLastRev = `${r.BNBookings || ''}|${r.BNSchedule || ''}`; if(r.BNState) _slotsLastStateRev = String(r.BNState); if(r.BNSchedule) _tick3CSchedRev = String(r.BNSchedule); }).catch(() => {}); // 622: the flag was derived from this load's read
@@ -9576,13 +9581,37 @@ function renderSlotsFromCache(){
   // Delegate per-row rendering to _renderSingleSlotRow so the full-render and
   // surgical-update paths produce identical markup. Without this, drift between
   // the two functions reintroduces the rapid-tap race.
-  let html = '';
+  let html = '', hist = '';
+  const { shift: _sh690, shiftIsActive: _act690 } = _slotRenderCache;
   future.forEach(slot => {
     if(bnBreaks.has(slot)) return;
-    html += _renderSingleSlotRow(slot);
+    if(_act690 && isPast(slot, _sh690)) hist += _renderSingleSlotRow(slot); else html += _renderSingleSlotRow(slot); // Build 690
   });
+  html = _histFold690(hist) + html; // Build 690
   list.innerHTML = html;
   list.dataset.lastHtml = html;
+}
+// Build 690 (Tomas, Dec 1 1:37 AM: "I think the fold would be nice … just 'Review Shift History'"): during a shift in progress Sign
+// Up keeps the past slots that were CLAIMED (the record) and hides past open ones; by 3 AM the live slots sat under a column of
+// history. The past rows now sit under one collapsed line at the top, "Review Shift History", that opens on tap; the state is
+// per unit view (reset when the unit or shift changes) and survives the silent re-renders. Both row builders — the full render
+// and the staging repaint (renderSlotsFromCache) — fold the same rows, so the markup never drifts between them.
+function _histFold690(inner){
+  if(!inner) return '';
+  const open = !!S.histOpen690;
+  return `<div class="slot-row locked" id="slotHist690" role="button" tabindex="0" onclick="toggleSlotHist690()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleSlotHist690();}" style="cursor:pointer">
+        <div class="slot-time" style="color:var(--muted);font-size:1rem">${open ? '▾' : '▸'}</div>
+        <div class="slot-name" style="color:var(--muted);font-weight:600">Review Shift History</div>
+        <div></div>
+      </div>
+      <div id="slotHistBody690" style="display:${open ? 'block' : 'none'}">${inner}</div>`;
+}
+function toggleSlotHist690(){
+  S.histOpen690 = !S.histOpen690;
+  const body = document.getElementById('slotHistBody690'), head = document.getElementById('slotHist690');
+  if(body) body.style.display = S.histOpen690 ? 'block' : 'none';
+  if(head){ const t = head.querySelector('.slot-time'); if(t) t.textContent = S.histOpen690 ? '▾' : '▸'; }
+  const list = document.getElementById('slotsList'); if(list) list.dataset.lastHtml = ''; // the next silent render re-stamps the arrow state
 }
 
 // Build 285: the current render pass's unambiguous coverer for S.unit.
@@ -9772,7 +9801,7 @@ function _renderSingleSlotRow(slot){
   let canClaim = false, lockReason = '';
   if(!isTaken && !isMine){
     if(!shiftWindowOpen)               { canClaim=false; lockReason=openLabel; }
-    else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason='Enter name + code'; }
+    else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason='Enter name + code above'; }
     else if(!canClaimMore)             { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; }
     else                               { canClaim=true; }
   }
@@ -10016,7 +10045,7 @@ function confirmTransferStaging(){
   const newExt   = document.getElementById('transferStagingExt').value.trim();
   const errEl    = document.getElementById('transferStagingErr');
   if(!newFirst){
-    errEl.textContent = 'Enter their Vocera name.';
+    errEl.textContent = 'Enter the Vocera name of the nurse taking the break.';
     errEl.style.display = 'block';
     return;
   }
@@ -11110,7 +11139,7 @@ async function manageSlotAction(action){
     const newExt = document.getElementById('transferExt').value.trim();
     const errEl = document.getElementById('transferErr');
     if(!newName){
-      errEl.textContent = 'Enter their Vocera name.';
+      errEl.textContent = 'Enter the Vocera name of the nurse taking the break.';
       errEl.style.display = 'block';
       return;
     }
@@ -11469,7 +11498,7 @@ async function removeAssignment(id){
       } catch(e){ console.warn('transfer rotation pin failed:', e && e.message); }
     } else {
       const msg = hit > 0
-        ? `${hit} past break${hit !== 1 ? 's were' : ' was'} given under ${who} assignment; they stay on the record. Remove the assignment?`
+        ? `${hit} past break${hit !== 1 ? 's were' : ' was'} given under ${who} assignment; those breaks stay on the record. Remove the assignment?`
         : `Remove ${who} assignment (${units.join(', ') || 'no units'})?`;
       if(!await customConfirm(msg, 'Remove it', 'Keep it')){ loadAssignments(); return false; }
       showBusy(`Removing ${who} assignment…`);
@@ -12136,19 +12165,21 @@ function _breaksNote680({ started, tpl, lost, shift, who, where }){
   // Build 685 (Tomas, Nov 30 3:20 AM "let's do 680 toast" — the nit queued at the 680 witness): a cancelled break that is also a
   // normal time still ahead is "set again", said once (680 listed it twice: "6:35 AM … was cancelled; your normal times still
   // ahead (6:35 AM) are set"). A cancelled break that is NOT a normal time, and is still ahead, gets a re-add hint; one already
-  // past is only reported. Singular/plural follow the counts. Who/she/where carry the self ("your", "below") and admin ("her",
-  // "in My Shift") voices as before.
-  const Who = who === 'your' ? 'Your' : 'Her', she = who === 'your' ? 'you' : 'she', has = who === 'your' ? 'have' : 'has';
+  // past is only reported. Singular/plural follow the counts.
+  // Build 691 (Tomas, Dec 1 1:51 AM: "Scan for any use of pronouns and avoid. Just use the Name if necessary. Do not use 'them'"):
+  // `who` is 'your' (the self path) or the break nurse's first name (the admin path) — no her/she/them anywhere in the note.
+  const self = who === 'your';
+  const Who = self ? 'Your' : `${who}'s`, subj = self ? 'you' : who, has = self ? 'have' : 'has', poss = self ? 'your' : 'the';
   const list = a => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-  const isAre = a => a.length === 1 ? 'is' : 'are', itThem = a => a.length === 1 ? 'it' : 'them';
+  const isAre = a => a.length === 1 ? 'is' : 'are';
   const stillAhead = t => sortKey(t, shift) > nowKey(shift);
   const L = (lost || []).map(normSlot);
   const ahead = (tpl || []).map(normSlot).filter(stillAhead);
-  const lostTxt = L.length ? `${Who} ${list(L.map(fmt12))} break${L.length === 1 ? ' was' : 's were'} cancelled when ${she} went out` : '';
+  const lostTxt = L.length ? `${Who} ${list(L.map(fmt12))} break${L.length === 1 ? ' was' : 's were'} cancelled when ${subj} went out` : '';
   const again = L.filter(t => ahead.includes(t));                      // cancelled, and a normal time still ahead → set again by the template
   const gone = L.filter(t => !ahead.includes(t) && stillAhead(t));     // cancelled, not a normal time, still ahead → worth re-adding
   const extra = ahead.filter(t => !L.includes(t));                     // normal times ahead that were not among the cancelled
-  const readd = gone.length ? `re-add ${list(gone.map(fmt12))} ${where} if ${she} still want${who === 'your' ? '' : 's'} ${itThem(gone)}, or adjust if tonight differs.` : `adjust ${where} if tonight differs.`;
+  const readd = gone.length ? `re-add ${list(gone.map(fmt12))} ${where} if still wanted, or adjust if tonight differs.` : `adjust ${where} if tonight differs.`;
   if(tpl && tpl.length){
     if(ahead.length){
       if(!L.length) return ` ${Who} normal time${ahead.length === 1 ? '' : 's'} still ahead (${ahead.map(fmt12).join(', ')}) ${isAre(ahead)} set — ${readd}`;
@@ -12156,14 +12187,14 @@ function _breaksNote680({ started, tpl, lost, shift, who, where }){
       if(again.length && again.length === L.length) out += ` and ${isAre(L)} set again`;
       else if(again.length) out += `; ${list(again.map(fmt12))} ${isAre(again)} set again`;
       if(extra.length) out += again.length
-        ? `, along with ${who} other normal time${extra.length === 1 ? '' : 's'} still ahead (${extra.map(fmt12).join(', ')})`
-        : `; ${who} normal time${extra.length === 1 ? '' : 's'} still ahead (${extra.map(fmt12).join(', ')}) ${isAre(extra)} set`;
+        ? `, along with ${poss} other normal time${extra.length === 1 ? '' : 's'} still ahead (${extra.map(fmt12).join(', ')})`
+        : `; ${poss} normal time${extra.length === 1 ? '' : 's'} still ahead (${extra.map(fmt12).join(', ')}) ${isAre(extra)} set`;
       return ` ${out} — ${readd}`;
     }
-    return ` ${lostTxt ? lostTxt + ' — ' : ''}none of ${who} normal times are still ahead, so no breaks are set — add one ${where} if ${she} ${has} one coming.`;
+    return ` ${lostTxt ? lostTxt + ' — ' : ''}none of ${poss} normal times are still ahead, so no breaks are set — add one ${where} if ${subj} ${has} one coming.`;
   }
-  if(!lostTxt) return ` ${who === 'your' ? 'You have' : 'She has'} no normal-breaks template, so no breaks are set — set them ${where}.`;
-  return gone.length ? ` ${lostTxt} — re-add ${itThem(gone)} ${where} (+ My Break).` : ` ${lostTxt}.`;
+  if(!lostTxt) return ` ${self ? 'You have' : `${who} has`} no normal-breaks template, so no breaks are set — add breaks ${where}.`;
+  return gone.length ? ` ${lostTxt} — re-add ${list(gone.map(fmt12))} ${where} (+ My Break).` : ` ${lostTxt}.`;
 }
 async function markBNAvailable(schedId, bnName){
   await new Promise(r => requestAnimationFrame(r)); // let button show 'Processing…'
@@ -12254,7 +12285,7 @@ async function markBNAvailable(schedId, bnName){
     // template times still ahead; the key is cleared once read.
     const _outKey680 = `bnOutBreaks_${bnName}_${dStr}_${ShiftType}`;
     let _lost680 = []; if(_started679){ try { const v = await getState(_outKey680); if(Array.isArray(v)) _lost680 = v; } catch(e){} }
-    const _brkNote679 = () => _breaksNote680({ started: _started679, tpl: _tpl679, lost: _lost680, shift: ShiftType, who: 'her', where: 'in My Shift' });
+    const _brkNote679 = () => _breaksNote680({ started: _started679, tpl: _tpl679, lost: _lost680, shift: ShiftType, who: firstName(bnName), where: 'in My Shift' }); // 691: the name, not 'her'
     if(_started679 && _lost680.length) setState(_outKey680, []).catch(() => {});
     if(!letKeep){
       // Take back path: delete supplementals so absorbers drop out of
@@ -13290,7 +13321,7 @@ async function processBNUnavailability(schedId, bnName, date, shift, redistribut
       sortKey(b.SlotTime, shift) > nowKey(shift)
     );
     const _ownDel655 = await batchDeleteRows(LISTS.bookings, bnAOwnBreaks.map(b => b.Id)); // Build 655: one request, and it reports
-    if(!_ownDel655.ok) toast(`${firstName(bnName)}'s own break rows could not be removed (${_ownDel655.error}) — they will show until a reload or ↺ Recalculate rotations`, true);
+    if(!_ownDel655.ok) toast(`${firstName(bnName)}'s own break rows could not be removed (${_ownDel655.error}) — the rows will show until a reload or ↺ Recalculate rotations`, true);
     // Build 680 (Tomas, Nov 29 3:45 AM — Jhaiz 11/28 Noc at 3:40 AM: "no breaks are set — set them in My Shift" named nothing):
     // remember WHICH of her own breaks this took, so Mark Available can name them. Server state, one write (always, so a
     // previous outage's list cannot linger); read and cleared by the reactivation; a failed write only costs the names.
@@ -13350,7 +13381,7 @@ async function processBNUnavailability(schedId, bnName, date, shift, redistribut
         const _d655 = await batchDeleteRows(LISTS.bookings, uncovered.map(b => b.Id)); // Build 655
         await showAlert(_d655.ok
           ? `${firstName(bnName)} marked unavailable.\n\nThe following breaks have been cancelled — Please notify!\n\n${flagList}`
-          : `${firstName(bnName)} marked unavailable.\n\n⚠️ The following breaks could NOT be cancelled (${_d655.error}) — they are still on the sheet. Cancel them from the log, then notify!\n\n${flagList}`);
+          : `${firstName(bnName)} marked unavailable.\n\n⚠️ The following breaks could NOT be cancelled (${_d655.error}) — still on the sheet. Cancel each from the log, then notify!\n\n${flagList}`);
         loadAssignments();
         notifyProdLogChanged(bnName);
         return;
@@ -13363,7 +13394,7 @@ async function processBNUnavailability(schedId, bnName, date, shift, redistribut
         const _d655b = await batchDeleteRows(LISTS.bookings, uncovered.map(b => b.Id)); // Build 655
         await showAlert(_d655b.ok
           ? `${firstName(bnName)} marked unavailable.\n\nNo other break nurses available on the same wing to cover:\n\n${flagged}\n\nPlease notify!`
-          : `${firstName(bnName)} marked unavailable.\n\nNo other break nurses available on the same wing to cover:\n\n${flagged}\n\n⚠️ These breaks could NOT be removed from the sheet (${_d655b.error}) — cancel them from the log, then notify!`);
+          : `${firstName(bnName)} marked unavailable.\n\nNo other break nurses available on the same wing to cover:\n\n${flagged}\n\n⚠️ These breaks could NOT be removed from the sheet (${_d655b.error}) — cancel each from the log, then notify!`);
         loadAssignments();
         notifyProdLogChanged(bnName);
         return;
@@ -13458,7 +13489,7 @@ async function processBNUnavailability(schedId, bnName, date, shift, redistribut
       if(nAbs) msg += `\n\n✓ ${nAbs} break${nAbs!==1?'s':''} redistributed.`;
       const flagList = flaggedNurses.map(b => `• ${bareName(b.NurseName)} on ${b.Unit} at ${fmt12(b.SlotTime)}`).join('\n'); // Build 665: bare — the modal escapes
       msg += `\n\n⚠️ The following breaks could not be covered — Please notify!\n\n${flagList}`;
-      if(_cleanupErr655) msg += `\n\n⚠️ They could NOT be removed from the sheet (${_cleanupErr655}) — cancel them from the log.`;
+      if(_cleanupErr655) msg += `\n\n⚠️ Those breaks could NOT be removed from the sheet (${_cleanupErr655}) — cancel each from the log.`;
       if(_restampFail655) msg += `\n\n⚠️ ${_restampFail655} redistributed break${_restampFail655 !== 1 ? 's' : ''} did not move to the absorber's stream — check the log.`;
       await showAlert(msg);
     } else if(nFlag){
@@ -13470,7 +13501,7 @@ async function processBNUnavailability(schedId, bnName, date, shift, redistribut
       const parts = [];
       if(nAbs) parts.push(`${nAbs} redistributed`);
       parts.push(`${nFlag} left uncovered — notify affected staff`);
-      if(_cleanupErr655) parts.push(`the uncovered breaks are STILL on the sheet (${_cleanupErr655}) — cancel them from the log`);
+      if(_cleanupErr655) parts.push(`the uncovered breaks are STILL on the sheet (${_cleanupErr655}) — cancel each from the log`);
       if(_restampFail655) parts.push(`${_restampFail655} did not move to the absorber's stream — check the log`);
       toast(`${firstName(bnName)} marked unavailable. ${parts.join(', ')}.`, true);
     } else {
@@ -14292,7 +14323,7 @@ async function saveAssign(){
           const _hit = _srcBk.filter(b => isStaffBooking(b) && String(b.IsCancelled) !== '1'
             && _editSource.units.includes(b.Unit)).length;
           if(_hit > 0 && !await customConfirm(
-            `${_hit} break${_hit !== 1 ? 's are' : ' is'} booked under ${firstName(nurse)}'s ${_editSource.date} ${_editSource.shift} assignment. Moving it leaves them without coverage.`,
+            `${_hit} break${_hit !== 1 ? 's are' : ' is'} booked under ${firstName(nurse)}'s ${_editSource.date} ${_editSource.shift} assignment. Moving it leaves those breaks without coverage.`,
             'Move anyway', 'Go back')){ return; } // Go back keeps edit mode alive — adjust the date or ✕ Cancel edit
         } catch(e){ /* fetch failed — proceed; the move itself must not be blocked by a read hiccup */ }
         const _have = new Set(existing.map(r => String(r.Id)));
@@ -15216,7 +15247,7 @@ async function recalculateAllRotations(opts = {}){
       // other devices keep the old rotations until the retry queue drains. Build 654: say so (setMany only toasts after
       // several failed attempts, so this return was silent — the 5.2 review).
       hideBusy();
-      toast(`Rotations rebuilt on this device but NOT saved to the sheet — ${(e && e.message) || e || 'unknown error'}. They will retry in the background; other phones see the old rotations until then.`, true);
+      toast(`Rotations rebuilt on this device but NOT saved to the sheet — ${(e && e.message) || e || 'unknown error'}. The save will retry in the background; other phones see the old rotations until then.`, true);
       return;
     }
   }
@@ -15724,9 +15755,9 @@ function confirmReactivation(bnName, absorberNames, shift, dt, outageStartMs){
       ${slotPickerHtml}
     `;
 
-    okBtn.textContent = `${tess} takes them back`;
+    okBtn.textContent = `${tess} takes the bookings back`;
     okBtn.className = 'btn btn-primary';
-    cancelBtn.textContent = `Let ${absorberLabel} keep them`;
+    cancelBtn.textContent = `Let ${absorberLabel} keep the bookings`;
     cancelBtn.className = 'btn btn-ghost';
 
     const goBackBtn = document.createElement('button');
@@ -16243,7 +16274,7 @@ function _buildImportRowsHTML(batch){
       : '';
 
     const borderColor = e.isFlagged ? ';border-color:#fb8c00' : (e.isPartial ? ';border-color:#ffb300' : '');
-    const keptBadge = e._keep ? `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--border);color:var(--muted);font-size:.7rem;font-weight:600;line-height:1.4;white-space:nowrap" title="${e._windowChanged ? 'Her saved units, kept; only the hours change. Change a chip or tap Re-suggest to re-deal.' : 'Saved units, not re-dealt. Change a chip or tap Re-suggest to change it.'}">${e._windowChanged ? 'units kept · new hours' : 'saved · unchanged'}</span>` : ''; // Build 519; 610
+    const keptBadge = e._keep ? `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--border);color:var(--muted);font-size:.7rem;font-weight:600;line-height:1.4;white-space:nowrap" title="${e._windowChanged ? 'Saved units kept; only the hours change. Change a chip or tap Re-suggest to re-deal.' : 'Saved units, not re-dealt. Change a chip or tap Re-suggest to change it.'}">${e._windowChanged ? 'units kept · new hours' : 'saved · unchanged'}</span>` : ''; // Build 519; 610
 
     // Action row depends on flagged-unresolved status.
     const actionRow = isFlaggedUnresolved
@@ -17172,7 +17203,7 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
           const ri = indices.indexOf(i); if(ri >= 0){ indices.splice(ri, 1); records.splice(ri, 1); } // parallel arrays, pushed together above
           _winSkips.push(outside === null
             ? `${firstName(e.name)} ${_dl(e.date)} ${e.shift} — couldn't read the shift's claims; try again`
-            : `${firstName(e.name)} ${_dl(e.date)} ${e.shift} — ${outside.length} claim${outside.length === 1 ? '' : 's'} outside ${fmt12(st)}–${fmt12(addMinHHMM(st, mins))} · change ${firstName(e.name)}'s hours from the Edit card to cancel or transfer them`);
+            : `${firstName(e.name)} ${_dl(e.date)} ${e.shift} — ${outside.length} claim${outside.length === 1 ? '' : 's'} outside ${fmt12(st)}–${fmt12(addMinHHMM(st, mins))} · change ${firstName(e.name)}'s hours from the Edit card to cancel or transfer those claims`);
         }
       }
     }
@@ -17686,7 +17717,7 @@ async function saveImportRow(i){
         && bnOwns(b, uSet, name) && _slotIsAhead(date, b.SlotTime, shift) && (k => k < wS || k >= wE)(sortKey(normSlot(b.SlotTime), shift)));
       if(outside.length){
         const _dl = (() => { const x = new Date(date + 'T12:00:00'); return `${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][x.getDay()]} ${x.getMonth() + 1}/${x.getDate()}`; })();
-        toast(`Not saved — ${firstName(name)} ${_dl} ${shift} — ${outside.length} claim${outside.length === 1 ? '' : 's'} outside ${fmt12(_st626)}–${fmt12(addMinHHMM(_st626, Math.round(_h626 * 60)))} · change ${firstName(name)}'s hours from the Edit card to cancel or transfer them`, true);
+        toast(`Not saved — ${firstName(name)} ${_dl} ${shift} — ${outside.length} claim${outside.length === 1 ? '' : 's'} outside ${fmt12(_st626)}–${fmt12(addMinHHMM(_st626, Math.round(_h626 * 60)))} · change ${firstName(name)}'s hours from the Edit card to cancel or transfer those claims`, true);
         return;
       }
     }
@@ -20298,7 +20329,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
 async function cancelStaffBooking(id, nurseName, slotTime){
   const confirmed = await customConfirm(
     `Cancel ${bareName(nurseName)}'s break at ${fmt12(slotTime)}? The slot will reopen for others to claim.`, // Build 665: bare — the modal escapes
-    'Cancel their break',
+    'Cancel the break',
     'Keep it'
   );
   if(!confirmed) return;
@@ -20420,7 +20451,7 @@ async function bnUnitSwap(){
       <div style="font-size:.85rem;margin-bottom:10px">Did ${unit} decline <strong>all</strong> remaining coverage?</div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
         <button type="button" class="btn btn-pick" data-pick="yes" style="width:100%;text-align:left">Yes — cancel ${claims.length === 1 ? 'this break' : `these ${claims.length} breaks`} (tell the nurses)</button>
-        <button type="button" class="btn btn-pick" data-pick="no" style="width:100%;text-align:left">No — I'll still give ${claims.length === 1 ? 'it' : 'them'}; only the open slots move</button>
+        <button type="button" class="btn btn-pick" data-pick="no" style="width:100%;text-align:left">No — I'll still give ${claims.length === 1 ? 'that break' : 'those breaks'}; only the open slots move</button>
       </div>
       <button type="button" class="btn btn-ghost" data-pick="" style="color:var(--muted)">Cancel</button>`);
     if(!ans) return;
@@ -20442,7 +20473,7 @@ async function bnUnitSwap(){
   cands.sort((a, b) => ((counts[a] || 0) - (counts[b] || 0)));
   const choice = await promptSubstitutePicker(unit, BNS.name, dt, shift, cands, suggested, {
     title: `${unit} can't take coverage`,
-    question: `What will you cover instead of <strong>${unit}</strong> for the rest of this shift? Your other unit${units.length > 2 ? 's stay' : ' stays'} as ${units.length > 2 ? 'they are' : 'it is'}.`,
+    question: `What will you cover instead of <strong>${unit}</strong> for the rest of this shift? Your other unit${units.length > 2 ? 's stay' : ' stays'} unchanged.`,
     hint: `Open Wing-${wing} units nobody else holds this shift. "Just drop" leaves you with ${units.filter(u => u !== unit).join(', ') || 'no units'}.`,
     cancel: true
   });
@@ -22574,7 +22605,7 @@ async function _populateNurseDropdownCore(){
     }
     sel.innerHTML = html;
   } else if (date) {
-    sel.innerHTML = '<option value="">No break nurses on roster — add them on the Break Nurses card in Settings</option>';
+    sel.innerHTML = '<option value="">No break nurses on roster — add names on the Break Nurses card in Settings</option>';
   } else {
     sel.innerHTML = '<option value="">— Select a date first —</option>';
   }
@@ -23006,7 +23037,7 @@ function wgRender(){
   _wgRenderWeeksToggle(); // Build 530
   const names = _wgFilter.size ? allNames.filter(n => _wgFilter.has(n)) : allNames;
   const end = dates[6];
-  if(!allNames.length){ host.innerHTML = '<div class="empty" style="padding:10px 0">No break nurses on the roster yet — add them on the Break Nurses card in Settings.</div>'; return; } // Build 529: the roster, not the filtered view
+  if(!allNames.length){ host.innerHTML = '<div class="empty" style="padding:10px 0">No break nurses on the roster yet — add names on the Break Nurses card in Settings.</div>'; return; } // Build 529: the roster, not the filtered view
   if(_wgBaseState !== 'ok'){ // Build 488: no grid until the week has been read — never blank-as-truth
     host.innerHTML = _wgBaseState === 'failed'
       ? '<div class="empty" style="padding:14px 0">Couldn\'t read this week\'s schedule. <button type="button" class="btn btn-ghost btn-sm" onclick="wgSetWeek(_wgWeek)">Try again</button></div>'
@@ -23084,7 +23115,7 @@ function _wgOutChooser(name, date, cur){
     <div style="background:var(--card);border-radius:14px;padding:20px 22px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25)">
       <div style="font-size:1rem;font-weight:700;margin-bottom:2px">${escHTML(bnDisplayName(name))}</div>
       <div style="font-size:.82rem;color:var(--muted);margin-bottom:12px">${_WG_DOW[d.getDay()]} ${Number(date.slice(5,7))}/${Number(date.slice(8,10))} · ${escHTML(_wgCellLabel(cur))} · 🏠 marked unavailable${units.length ? ' · ' + units.join(', ') : ''}</div>
-      <div style="font-size:.8rem;color:var(--muted);line-height:1.45;margin-bottom:14px">${canBack ? `${escHTML(firstName(name))}'s breaks may have been absorbed by another nurse while ${escHTML(firstName(name))} is out. Mark Available runs the return flow and asks what to do with them.` : 'This shift is over — the record stays as it is.'}</div>
+      <div style="font-size:.8rem;color:var(--muted);line-height:1.45;margin-bottom:14px">${canBack ? `${escHTML(firstName(name))}'s breaks may have been absorbed by another nurse while ${escHTML(firstName(name))} is out. Mark Available runs the return flow and asks what to do with those breaks.` : 'This shift is over — the record stays as it is.'}</div>
       <div style="display:flex;gap:8px">
         ${canBack ? '<button type="button" class="btn btn-primary btn-sm" id="wgoBack" style="flex:1">✅ Mark Available</button>' : ''}
         <button type="button" class="btn btn-ghost btn-sm" id="wgoCancel" style="flex:1">Cancel</button>
@@ -23275,7 +23306,7 @@ async function wgReview(){
     const go = stale.filter(r => !held.includes(r));
     window._wgDeleteIds = go.map(r => r.Id); window._wgDeleteRows = go;
     if(go.length) _staleNote += _box(`Save All will ${entries.length ? 'also ' : ''}<strong>remove ${go.length} saved shift${go.length === 1 ? '' : 's'}</strong> no longer on the grid: ${go.map(_nm).join(' · ')}`); // Build 504: no "also" when that is all it does
-    if(held.length) _staleNote += _box(`<strong>Not removed — breaks are already claimed:</strong> ${held.map(_nm).join(' · ')}. Remove ${held.length === 1 ? 'it' : 'them'} on the Schedule tab (✏️ Edit → Remove from this shift) so the breaks are handed to another break nurse or cancelled.`);
+    if(held.length) _staleNote += _box(`<strong>Not removed — breaks are already claimed:</strong> ${held.map(_nm).join(' · ')}. Remove ${held.length === 1 ? 'that break' : 'those breaks'} on the Schedule tab (✏️ Edit → Remove from this shift) so the breaks are handed to another break nurse or cancelled.`);
   } catch(e){
     console.warn('stale-row check failed:', e && e.message);
     window._wgDeleteIds = []; window._wgDeleteRows = [];
@@ -23722,7 +23753,7 @@ async function _loadExistingAssignmentFor(val){
       const _replacedSel = (typeof _editSource !== 'undefined' && _editSource)
         && _prevSel.length && _prevSel.slice().sort().join(',') !== S.aUnits.slice().sort().join(',');
       toast(_replacedSel
-        ? `⚠️ Loaded ${firstName(val)}'s existing ${shift} units (${S.aUnits.join(', ')}) — replaced your selected ${_prevSel.join(', ')}. Re-pick if you meant to carry them.`
+        ? `⚠️ Loaded ${firstName(val)}'s existing ${shift} units (${S.aUnits.join(', ')}) — replaced your selected ${_prevSel.join(', ')}. Re-pick if you meant to carry the selected units.`
         : `Loaded ${firstName(val)}'s existing ${shift} assignment — modify and Save`, _replacedSel);
     } else {
       // Build 297 (bug #7b): during an active edit-move, an EMPTY destination
