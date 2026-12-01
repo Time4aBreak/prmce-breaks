@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-01-691'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-01-692'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -3226,6 +3226,14 @@ function _syncedDequeueRetry(key){
   const q = _syncedGetRetryQueue();
   if(key in q){ delete q[key]; _syncedSetRetryQueue(q); }
 }
+// Build 692 (Tomas, Dec 1 2:31 AM — the cross-device build, part A; the Nov 20 review's "background refresh clobbers a key
+// waiting in the offline retry queue"): a key whose write failed sits in the retry queue with the LOCAL value as the truth to
+// send later. A refresh that lands meanwhile pulled the server's OLD value over it — and the drain then re-sent that old
+// value. The change was lost without a trace. A queued key is now skipped by refresh / refreshMany / applyPulled exactly as a
+// key with a write in flight is; the drain sends the local value, then the normal refresh resumes.
+function _syncedQueued692(key){
+  try { return !!_syncedGetRetryQueue()[key]; } catch(e){ return false; }
+}
 
 const syncedLS = {
   get(key){
@@ -3306,6 +3314,7 @@ const syncedLS = {
     // flight; skip the pull (report "no change") and let the next cycle
     // catch up after the write lands.
     if(_stateWriteLock[key]) return false;
+    if(_syncedQueued692(key)) return false; // Build 692: a queued (unsent) local change is newer than anything the server has
     try {
       const _pull646 = performance.now();
       const items = await spGet(LISTS.state, `Key eq '${esc(key)}'`);
@@ -3341,6 +3350,7 @@ const syncedLS = {
     // skip applying stale results for its key (mirrors the single-key refresh() guard).
     // Build 646: a write that finished after this pull began wins too (the 6A resume).
     if(!_pullMayApply(k, pullStartedAt)) return false;
+    if(_syncedQueued692(k)) return false; // Build 692
     items = items || [];
     let remote = null, parsed = false;
     try { remote = items.length ? JSON.parse(items[0].Value || 'null') : null; parsed = true; } catch{}
@@ -3360,7 +3370,7 @@ const syncedLS = {
     // does its own compare/store, so it needs its own intake filter.
     // Build 678: `strict` — a caller that must not proceed on unconfirmed local copies (the re-deal sweeps' wing-history
     // pull) gets the batch failure thrown instead of the fail-open singles fallback (refresh() swallows its own errors).
-    const valid = [...new Set(keys.filter(Boolean))].filter(k => !_stateWriteLock[k]);
+    const valid = [...new Set(keys.filter(Boolean))].filter(k => !_stateWriteLock[k] && !_syncedQueued692(k)); // 692: queued keys keep their local truth
     if(!valid.length) return [];
     // Build 215: ONE batched round trip instead of N parallel spGet calls.
     // Sign Up's watched set alone is 10–16 keys every 10s; the tick adds
@@ -7878,11 +7888,29 @@ async function recalculateRotation(bnName, date, shift, asOf=null, preloads=null
   // HERE with the exact semantics of the server query it replaces, so the
   // derivation logic has one home. Absent → fetch as before; all other
   // callers are untouched (optional trailing param).
+  // Build 692 (part C; the review's "past rotation slots preserved from THIS device's copy"): saveRotation keeps the elapsed
+  // slots from the local copy of the rotation — stale on a device that did not make the last change (the BN's phone swapped
+  // a unit; the admin's laptop then recomputed for a pause and wrote its old elapsed slots over the phone's). Without
+  // preloads, the three reads this function made (own row, own breaks, the day's bookings) are now ONE batchGet with the
+  // rotation row as a fourth query — fewer requests than before, and the mirror is refreshed (applyPulled, with its
+  // in-flight-write guards) before saveRotation preserves from it. With preloads the caller's lists are used as before.
+  const _rotKey692 = `bnRotation_${bnName}_${date}_${shift}`;
+  let _batch692 = null;
+  if(!(preloads && preloads.scheds && preloads.bookings)){
+    const _t0 = performance.now();
+    _batch692 = await spBatchGet([
+      { sheet: LISTS.schedule, filter: `ShiftDate ge '${date}' and ShiftDate le '${date}T23' and ShiftType eq '${shift}' and BreakNurseName eq '${esc(bnName)}'` },
+      { sheet: LISTS.bookings, filter: `NurseName eq '${esc(bnName)}' and SlotDate ge '${date}' and SlotDate le '${date}T23' and ShiftType eq '${shift}' and IsBNBreak eq 1` },
+      { sheet: LISTS.bookings, filter: `SlotDate ge '${date}' and SlotDate le '${date}T23' and ShiftType eq '${shift}'` },
+      { sheet: LISTS.state, filter: `Key eq '${esc(_rotKey692)}'` }
+    ]);
+    try { syncedLS.applyPulled(_rotKey692, _batch692[3] || [], _t0); } catch(e){}
+  }
   // Get BN's covered units
   const scheds = (preloads && preloads.scheds)
     ? preloads.scheds.filter(r => r.BreakNurseName === bnName)
-    : await spGet(LISTS.schedule,
-        `ShiftDate ge '${date}' and ShiftDate le '${date}T23' and ShiftType eq '${shift}' and BreakNurseName eq '${esc(bnName)}'`);
+    : (_batch692 ? (_batch692[0] || []) : await spGet(LISTS.schedule,
+        `ShiftDate ge '${date}' and ShiftDate le '${date}T23' and ShiftType eq '${shift}' and BreakNurseName eq '${esc(bnName)}'`));
   // Build the BN's effective unit set from their active main row only.
   // Supplemental rows are EXCLUDED here (Option B build N+1, 2026-05-24): a
   // BN absorbing for an inactive peer shouldn't have their main-unit rotation
@@ -7909,8 +7937,8 @@ async function recalculateRotation(bnName, date, shift, asOf=null, preloads=null
   // Get BN's own break slots
   const breaks = (preloads && preloads.bookings)
     ? preloads.bookings.filter(b => b.NurseName === bnName && isBNBreak(b))
-    : await spGet(LISTS.bookings,
-        `NurseName eq '${esc(bnName)}' and SlotDate ge '${date}' and SlotDate le '${date}T23' and ShiftType eq '${shift}' and IsBNBreak eq 1`);
+    : (_batch692 ? (_batch692[1] || []) : await spGet(LISTS.bookings,
+        `NurseName eq '${esc(bnName)}' and SlotDate ge '${date}' and SlotDate le '${date}T23' and ShiftType eq '${shift}' and IsBNBreak eq 1`));
   const bnBreakSlots = new Set([...new Set(breaks.map(b => b.SlotTime))]);
 
   // Date seed for fair starting unit rotation
@@ -7936,7 +7964,7 @@ async function recalculateRotation(bnName, date, shift, asOf=null, preloads=null
     // Build 643: pins = the bookings this BN owns by stamp (pinsFor), not CreatedBy alone.
     const pinned = ((preloads && preloads.bookings)
       ? preloads.bookings
-      : await spGet(LISTS.bookings, `SlotDate ge '${date}' and SlotDate le '${date}T23' and ShiftType eq '${shift}'`)).filter(b => pinsFor(b, bnName));
+      : (_batch692 ? (_batch692[2] || []) : await spGet(LISTS.bookings, `SlotDate ge '${date}' and SlotDate le '${date}T23' and ShiftType eq '${shift}'`))).filter(b => pinsFor(b, bnName));
     pinned.forEach(b => {
       rotation[String(b.SlotTime).padStart(4,'0')] = b.Unit;
     });
@@ -11760,12 +11788,17 @@ async function bulkSaveUnitsAndRotations(updates){
   const pairs = updates.map(u => ({ name: u.bn, shift: u.shift }));
   // Build 244 (F4/F9): fetch ALL bookings (breaks AND staff pins) plus the
   // schedule rows (window source) in the same parallel round trip.
+  // Build 692 (part C): the rotation rows of the shifts already under way are refreshed in the same parallel round trip
+  // (one small batchGet beside the two reads — no added wall time), so the elapsed-slot preservation below starts from the
+  // server's copy, not this device's. Future shifts have no elapsed slots and are not fetched.
+  const _liveRotKeys692 = updates.filter(u => { try { return staffShiftHasStarted(u.date, u.shift); } catch(e){ return false; } }).map(u => `bnRotation_${u.bn}_${u.date}_${u.shift}`);
   const [allBookings, allSchedRows] = await Promise.all([
     // Build 660: a failed read used to become [] — rotations were then rebuilt with no pins and no breaks and SAVED.
     // Now it throws before anything is written; the callers (654) name the phase.
     spGet(LISTS.bookings, `SlotDate ge '${minDate}' and SlotDate le '${maxDate}T23'`).catch(e => { throw new Error(`the bookings read failed (${e.message || 'network error'}) — no rotation was rebuilt`); }),
     spGet(LISTS.schedule, `ShiftDate ge '${minDate}' and ShiftDate le '${maxDate}T23'`).catch(e => { throw new Error(`the schedule read failed (${e.message || 'network error'}) — no rotation was rebuilt`); }),
-    warmAllBNDefaults(pairs).catch(() => {})
+    warmAllBNDefaults(pairs).catch(() => {}),
+    _liveRotKeys692.length ? syncedLS.refreshMany(_liveRotKeys692).catch(() => []) : Promise.resolve([])
   ]);
   const _schedByIdBS = {};
   allSchedRows.forEach(s => { _schedByIdBS[String(s.Id)] = s; });
@@ -22522,8 +22555,34 @@ let importedNames = JSON.parse(localStorage.getItem('bnImportedNames') || '[]');
   } catch(e){ /* use localStorage cache */ }
 })();
 
-function saveImportedNames(){
-  localStorage.setItem('bnImportedNames', JSON.stringify(importedNames)); setState('bnImportedNames', importedNames).catch(()=>{});
+// Build 692 (part B; the review's "roster saves overwrite the whole array"): this device's add or removal is applied to the
+// SERVER's current roster, not to this device's copy of it — two people editing the roster on two devices no longer erase each
+// other (the 650 notices pattern). The local copy is written first, as before, so the screen never waits; the merge is one read
+// (~2 s) per save, an admin action. The write goes through syncedLS.set, so a failed save is queued and retried (it used to be
+// a fire-and-forget setState — a save that failed was simply lost). If the read fails, the whole array is written as before.
+async function saveImportedNames(){
+  const next = importedNames.slice();
+  let prev = [];
+  try { const p = JSON.parse(localStorage.getItem('bnImportedNames') || '[]'); if(Array.isArray(p)) prev = p; } catch(e){}
+  const adds = next.filter(nm => !prev.includes(nm)), removes = prev.filter(nm => !next.includes(nm));
+  localStorage.setItem('bnImportedNames', JSON.stringify(next));
+  let merged = next;
+  try {
+    const items = await spGet(LISTS.state, `Key eq 'bnImportedNames'`);
+    const base = items.length ? JSON.parse(items[0].Value || 'null') : null;
+    if(Array.isArray(base)){
+      const keep = base.filter(nm => !removes.includes(nm));
+      adds.forEach(nm => { if(!keep.includes(nm)) keep.push(nm); });
+      const mine = next.filter(nm => keep.includes(nm));           // this device's names, in this device's order
+      merged = mine.concat(keep.filter(nm => !mine.includes(nm))); // then what the other device added
+    }
+  } catch(e){ merged = next; }
+  if(JSON.stringify(merged) !== JSON.stringify(importedNames)){
+    importedNames = merged;
+    try { if(typeof renderImportedNamesList === 'function') renderImportedNamesList(); } catch(e){}
+    try { if(typeof populateBNDropdown === 'function') populateBNDropdown(); } catch(e){}
+  }
+  return syncedLS.set('bnImportedNames', merged);
 }
 
 // Build 248 (edit-open diet): coalescing wrapper + preload stash. The F10
