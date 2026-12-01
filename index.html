@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-30-686'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-11-30-688'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6297,6 +6297,38 @@ function updateClock(){
   const now=new Date();
   document.getElementById('navClock').textContent=
     now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true});
+  _signupBoundaryTick688();
+}
+// Build 688 (Tomas, Nov 30 4:53 PM: "if a tablet is on the sign up tab at 1829, does the tab update itself at 1830?" — it did
+// not: the Sign Up tab re-renders on DATA changes (the revision-gated poll) and on taps; the clock only moved the header time,
+// so a tablet left viewing Noc kept its name fields greyed and its daytime banner past 18:30 until someone tapped a unit).
+// On this 10-s clock tick the view's TIME STATE — the shift date it shows, whether its sign-up window is open, whether the
+// overlap window is active, whether the shift has started (20:00 for a Noc viewed on its own date), and how many of its slots
+// have passed — is compared with the state at its last render; a difference runs the name-card gate and one silent loadSlots,
+// exactly what a unit tap does. Every render re-baselines (in _loadSlotsCore), so a tap never causes a second load. One
+// re-render per device per boundary — 06:30 / 18:30 (windows), 08:00–08:15 / 20:00 (overlap ends, Noc starts), midnight (the
+// Day view's date), and one as each slot passes while the shift runs — only while Sign Up is the visible tab on an awake screen.
+let _suTime688 = null;
+function _signupTimeState688(){
+  try {
+    if(document.hidden || !S || !S.unit || S.shift === 'Other') return null;
+    const t = document.querySelector('.tab.active'); if(t && t.id !== 'tab-staff') return null;
+    const shift = S.shift;
+    const dt = (typeof CAL_TAP_PREVIEW !== 'undefined' && CAL_TAP_PREVIEW && _calSelectedDate) ? _calSelectedDate : staffShiftDate(shift);
+    const open = staffWindowOpen(shift);
+    const active = dt <= today() && !(shift === 'Noc' && dt === today() && nowMin() < 20*60) && open; // _loadSlotsCore's shiftIsActive
+    const passed = active ? getAvailableSlots(shift, dt).filter(sl => isPast(sl, shift)).length : -1;
+    return [dt, shift, open, overlapWindowActive(shift), active, passed].join('|');
+  } catch(e){ return null; }
+}
+function _signupBoundaryTick688(){
+  const st = _signupTimeState688();
+  if(st === null) return;
+  if(_suTime688 === null){ _suTime688 = st; return; } // nothing rendered yet under this rule — baseline only
+  if(st === _suTime688) return;
+  _suTime688 = st;
+  try { updateNameCardState(); } catch(e){}
+  try { loadSlots(true); } catch(e){}
 }
 
 // ═══════════════════════════════════════════════════════
@@ -8269,6 +8301,7 @@ async function loadSlots(silent=false, opts={}){
 }
 async function _loadSlotsCore(silent=false, opts={}){
   const _ep317 = _slotLoadEpoch; // Build 317: this load's world
+  try { _suTime688 = _signupTimeState688(); } catch(e){} // Build 688: every render is the clock tick's new baseline
   // Build 286: NO entry reset. 285's reset-per-pass fought the Build-274
   // revision gates: quiet polls enter, reset, and early-return before the
   // derivation, leaving attribution blank at tap time (live-caught: row 56
@@ -12277,7 +12310,7 @@ function populateBNStartTimeSlots(){
 // Build 311: a scheduled partial pre-declares its start — the plan is the
 // default declaration. Fires only when nothing is declared yet; Clear or
 // picking another time overrides, as always. Full-shift rows no-op.
-async function autoDeclareScheduledStart(){
+async function autoDeclareScheduledStart(preRows){ // Build 687: loadBNConfirm passes the rows it just fetched — no second read
   try {
     if(!BNS.name || !BNS.shift) return;
     const dt = BNS.date || today();
@@ -12290,7 +12323,7 @@ async function autoDeclareScheduledStart(){
     // evicted it again — a loop of one BNState write + two reads per cycle for as long as a past partial was on screen
     // (bed: 304 cycles in 6 s). Same boundary the poller stops on.
     if(typeof shiftIsOver === 'function' && shiftIsOver(dt, BNS.shift)) return;
-    const rows = await spGet(LISTS.schedule, `ShiftDate ge '${dt}' and ShiftDate le '${dt}T23' and ShiftType eq '${BNS.shift}'`);
+    const rows = Array.isArray(preRows) ? preRows : await spGet(LISTS.schedule, `ShiftDate ge '${dt}' and ShiftDate le '${dt}T23' and ShiftType eq '${BNS.shift}'`);
     const mine = rows.find(r => r.BreakNurseName === BNS.name && r.Status !== 'inactive' && String(r.IsSupplemental) !== '1');
     if(!mine) return;
     const st = String(mine.StartTime || '').replace(/\D/g, '');
@@ -12414,7 +12447,7 @@ async function clearBNStartTime(){
     loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy2, behavior: 'instant' })));
   }
 }
-function restoreBNStartTimeUI(){
+function restoreBNStartTimeUI(opts){ // Build 687: { deferDeclare: true } — the caller runs autoDeclareScheduledStart with rows it already has
   // Auto-clear start time keys after the BN's shift has ended
   // Day BN clocks out at 2030, Noc BN clocks out at 0830 (next day)
   // Note: this only evicts LS — the BNState row stays. Old rows accumulate
@@ -12436,7 +12469,7 @@ function restoreBNStartTimeUI(){
     if(Date.now() > endDate.getTime()) localStorage.removeItem(k);
   });
   populateBNStartTimeSlots();
-  autoDeclareScheduledStart();
+  if(!(opts && opts.deferDeclare)) autoDeclareScheduledStart();
 }
 
 async function toggleSelfAvailability(){
@@ -17827,7 +17860,9 @@ async function _loadBNViewCore(){
     loadDefaultGrid(BNS.defaultShift || BNS.shift);
     updateApplyAllBtn();
     // Also re-sync the start-time dropdown in case bnStart warmed in.
-    if(typeof restoreBNStartTimeUI === 'function') restoreBNStartTimeUI();
+    // Build 687: the dropdown only — the scheduled-start declaration is made by loadBNConfirm(true) below, from the rows it
+    // fetches (this call used to read the whole day's schedule a second time on every view entry).
+    if(typeof restoreBNStartTimeUI === 'function') restoreBNStartTimeUI({ deferDeclare: true });
   });
   loadDefaultGrid(BNS.shift);
   updateApplyAllBtn();
@@ -19102,6 +19137,28 @@ function handleQueueConflicts(freshBookings){
 // Silent Productivity Log refresh — same query as loadBNConfirm but with
 // fingerprint-based skip (re-render only if data changed), conflict handling
 // for queued items, and no loader/spinner visibility to keep UX quiet.
+// Build 687: the poller's fingerprint, in one place — silentRefreshProdLog computes it from its reads, loadBNConfirm records it
+// from the rows it painted, so a paint the app itself triggered is not painted again by the next poll.
+function _prodLogWatchedKeys(dt, shift){
+  return [
+    `bnDefault_${BNS.name}_Day`,
+    `bnDefault_${BNS.name}_Noc`,
+    `bnStart_${BNS.name}_${dt}_${shift}`,
+    `bnRotation_${BNS.name}_${dt}_${shift}`,
+    'unit3CDefault',
+    'unit3CSchedule',
+    'unitStatuses',
+    'unitSchedules'
+  ];
+}
+function _prodLogFp(bookings, scheds, watchedKeys){
+  const bookFp = (bookings || []).map(b =>
+    `${b.Id}:${normSlot(b.SlotTime)}:${b.Unit}:${b.BreakStatus||''}:${b.IsCompleted||''}:${b.IsBNBreak||''}`
+  ).sort().join('|');
+  const schedFp = (scheds || []).map(s => `${s.Id}:${s.Status||''}:${s.Units||''}`).sort().join('|');
+  const stateFp = watchedKeys.map(k => `${k}:${localStorage.getItem(k) || ''}`).join('|');
+  return bookFp + '||' + schedFp + '||' + stateFp;
+}
 async function silentRefreshProdLog(){
   if(document.hidden) return;
   const wrap = document.getElementById('bnConfirmWrap');
@@ -19145,16 +19202,7 @@ async function silentRefreshProdLog(){
     // and 3C status keys (default + scheduled timeline). Other devices may
     // have updated these; fold them into the fingerprint so changes trigger
     // a re-render and the relevant UI auto-refreshes.
-    const watchedKeys = [
-      `bnDefault_${BNS.name}_Day`,
-      `bnDefault_${BNS.name}_Noc`,
-      `bnStart_${BNS.name}_${dt}_${shift}`,
-      `bnRotation_${BNS.name}_${dt}_${shift}`,
-      'unit3CDefault',
-      'unit3CSchedule',
-      'unitStatuses',
-      'unitSchedules'
-    ];
+    const watchedKeys = _prodLogWatchedKeys(dt, shift); // Build 687: shared with loadBNConfirm
     const [[bookingsRaw, scheds], stateChanged] = await Promise.all([
       Promise.all([
         spGet(LISTS.bookings, `SlotDate ge '${dt}' and SlotDate le '${maxDt}T23'`),
@@ -19172,12 +19220,7 @@ async function silentRefreshProdLog(){
 
     // Build fingerprint from booking fields + this BN's schedule status/units
     // + watched BNState values (so cross-device changes wake the renderer).
-    const bookFp = bookings.map(b =>
-      `${b.Id}:${normSlot(b.SlotTime)}:${b.Unit}:${b.BreakStatus||''}:${b.IsCompleted||''}:${b.IsBNBreak||''}`
-    ).sort().join('|');
-    const schedFp = scheds.map(s => `${s.Id}:${s.Status||''}:${s.Units||''}`).sort().join('|');
-    const stateFp = watchedKeys.map(k => `${k}:${localStorage.getItem(k) || ''}`).join('|');
-    const fp = bookFp + '||' + schedFp + '||' + stateFp;
+    const fp = _prodLogFp(bookings, scheds, watchedKeys); // Build 687: one formula, shared with loadBNConfirm
 
     // Handle conflicts first — this may remove queue entries and show toasts,
     // which should happen regardless of whether the fingerprint changed.
@@ -19557,7 +19600,7 @@ async function loadBNConfirm(_scrollToNow = false){ // Build 281: NOW-scroll is 
   // Populate the start-time dropdown (formerly in Breaker's Breaks card).
   // Safe to call repeatedly — it early-returns if the element doesn't exist
   // and re-syncs the saved value if it does.
-  restoreBNStartTimeUI();
+  restoreBNStartTimeUI({ deferDeclare: true }); // Build 687: the scheduled-start check runs below on the rows this load fetches
 
   // Snapshot any typed inputs before we re-render — they're stored in
   // _prodLogInputs and restored into the new inputs' value attribute.
@@ -19628,6 +19671,7 @@ async function loadBNConfirm(_scrollToNow = false){ // Build 281: NOW-scroll is 
     // it was in the air may touch NOTHING — not the wrap, not the loader,
     // not the cache.
     if(dt !== (BNS.date || today()) || shift !== BNS.shift){ if(loader) loader.style.display = 'none'; return; }
+    autoDeclareScheduledStart(scheds); // Build 687 (was a read of the whole day's schedule on every load, from restoreBNStartTimeUI above)
 
     if (!scheds.length) { wrap.style.display = 'none'; loader.style.display = 'none'; _bnConfirmCache = null; _bpuHide(); _bnStatus(null); return; } // 557
 
@@ -19637,6 +19681,14 @@ async function loadBNConfirm(_scrollToNow = false){ // Build 281: NOW-scroll is 
     _bnConfirmCache = { scheds, allBookings, notifyState, dt, shift, nextDt };
 
     _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, shift, nextDt);
+    // Build 687 (Tomas, Nov 30 6:17 AM "let's do refresh tail" — the cascade timer's 10 requests / 9.8 s after the overlay
+    // drops): this paint IS what the 5-s poller is about to look for. notifyProdLogChanged nulls the poller's fingerprint
+    // and calls this function; the poller then wakes on our own revision bump, reads, finds the null, and paints the same
+    // data a second time — another batchGet, another stale-rotation recalc — after every cascade and every submit. Record
+    // the fingerprint of what was just painted (the poller's own formula, same rows, same keys) so that second paint has
+    // nothing to do. A watched key another device changed is pulled by the poller's refreshMany before it compares, so a
+    // real change still repaints; the poller's reads themselves stay (they are how it knows).
+    try { _prodLogLastFingerprint = _prodLogFp(allBookings, scheds, _prodLogWatchedKeys(dt, shift)); } catch(e){}
     // Build 251: scroll to the in-progress slot on VIEW ENTRY only — the
     // cached re-render path above never scrolls, so silent refreshes can't
     // fight the user's thumb mid-scroll.
