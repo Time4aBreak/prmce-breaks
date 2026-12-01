@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-11-30-688'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-01-689'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6298,6 +6298,40 @@ function updateClock(){
   document.getElementById('navClock').textContent=
     now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true});
   _signupBoundaryTick688();
+  _myShiftClockTick689();
+}
+// Build 689 (Tomas, Dec 1 12:01 AM "yes" — 688's sibling for the BN's own screen): My Shift renders on data changes and taps,
+// and three things in that render are read off the clock at render time — the current-slot marker (251), each row's "has this
+// slot happened yet" (442: Taken / Not Taken stay disabled until the slot's time arrives), and whether + Log is open yet
+// (bnShiftStarted). On a quiet stretch the screen keeps the last render's clock: at 3:16 the 3:15 break's buttons are still
+// greyed. On the same 10-s tick, the view's clock state — date, shift, how many slots have passed, whether the shift has
+// started — is compared with the last render's; a change repaints FROM THE CACHE (_renderBNConfirm — no request at all), and
+// falls back to loadBNConfirm only when the cache no longer fits (the date rolled). Only while the portal's My Shift is the
+// visible screen; _renderBNConfirmBody re-baselines on every render, so a tap never causes a second paint.
+let _msTime689 = null;
+function _myShiftTimeState689(){
+  try {
+    if(document.hidden || !BNS || !BNS.name || !BNS.shift || !_bnConfirmCache) return null;
+    const wrap = document.getElementById('bnConfirmWrap');
+    if(!wrap || wrap.style.display === 'none' || wrap.offsetParent === null) return null;
+    const dt = BNS.date || today(), shift = BNS.shift;
+    const passed = getAvailableSlots(shift, dt).filter(sl => !_slotIsAhead(dt, sl, shift)).length;
+    return [dt, shift, passed, bnShiftStarted(dt, shift, BNS.name)].join('|');
+  } catch(e){ return null; }
+}
+function _myShiftClockTick689(){
+  const st = _myShiftTimeState689();
+  if(st === null) return;
+  if(_msTime689 === null){ _msTime689 = st; return; }
+  if(st === _msTime689) return;
+  _msTime689 = st;
+  // the same sequence as the poller's clock-transition repaint (below 273's gate): typed inputs snapshotted first, scroll kept
+  try {
+    _prodLogCaptureAllInputs();
+    const _sy = window.scrollY;
+    if(!_renderBNConfirm()) loadBNConfirm();
+    else requestAnimationFrame(() => window.scrollTo({ top: _sy, behavior: 'instant' }));
+  } catch(e){}
 }
 // Build 688 (Tomas, Nov 30 4:53 PM: "if a tablet is on the sign up tab at 1829, does the tab update itself at 1830?" — it did
 // not: the Sign Up tab re-renders on DATA changes (the revision-gated poll) and on taps; the clock only moved the header time,
@@ -19715,6 +19749,7 @@ async function loadBNConfirm(_scrollToNow = false){ // Build 281: NOW-scroll is 
 // Synchronous render body — assumes data is already fetched. Called from
 // loadBNConfirm (after fetch) and _renderBNConfirm (from cache, on stage taps).
 function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, shift, nextDt){
+  try { _msTime689 = [dt, shift, getAvailableSlots(shift, dt).filter(sl => !_slotIsAhead(dt, sl, shift)).length, bnShiftStarted(dt, shift, BNS.name)].join('|'); } catch(e){} // Build 689: this render is the clock tick's baseline
   _bnStatus(null); // Build 557: the log is painting — the picker's status line is done
   // Build 276: stale-flight guard for ALL painters (loadBNConfirm and the
   // 5s refresher both land here). Live-caught: a poll cycle captured
