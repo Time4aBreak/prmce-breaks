@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PRMCE Breaks">
 <meta name="theme-color" content="#0F5A55">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" href="icon-192.png"><!-- 697: the 343 apple-touch-icon.png never reached the repo; the 696 icon serves both -->
 <!-- Build 696 (Tomas, Dec 1 8:12 PM, the first Lenovo tablet: the home-screen icon still opened with the address bar): the web
      manifest Chrome on Android wants before "Install app" / Add to Home screen launches standalone (full screen, teal status bar).
      Files beside this one in the repo: manifest.webmanifest, icon-192.png, icon-512.png, icon-maskable-512.png. No service worker,
@@ -2479,7 +2479,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-01-696'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-01-698'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6653,6 +6653,9 @@ function pickUnit(u){
 }
 
 
+// Build 697 (Tomas, Dec 1 8:52 PM, 8S Noc on the phone: "just hide the two empty cards when there's no break nurses"): with no
+// Break Relief the banner is the whole story — the identity card and the slots card hide; any render that lists slots shows both again.
+function _sgCards697(on){ const d = on ? 'block' : 'none'; const a = document.getElementById('nameCard'), b = document.getElementById('slotsWrap'); if(a) a.style.display = d; if(b) b.style.display = d; }
 function updateNameCardVisibility(){
   const card = document.getElementById('nameCard');
   const hint = document.getElementById('windowHint');
@@ -8612,6 +8615,7 @@ async function _loadSlotsCore(silent=false, opts={}){
         meta.textContent = '';
         if(_ep317 !== _slotLoadEpoch) return; // Build 317: commit belt
         list.innerHTML='';
+        _sgCards697(false);
         loader.style.display='none';
         return;
       }
@@ -8979,6 +8983,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     }
     if(!future.length){
       if(silent){ loader.style.display='none'; return; }
+      _sgCards697(true); // 697: the "coverage … is complete" line keeps its card; the no-relief gate below hides both
       const emptyMsg = hasAnyRotation
         ? `Break coverage for ${escHTML(S.unit)} ${escHTML(shift)} is complete for today's shift.`
         : `No break slots available for ${escHTML(S.unit)} ${escHTML(shift)} this shift.`;
@@ -9005,6 +9010,7 @@ async function _loadSlotsCore(silent=false, opts={}){
         // muted here, or the amber "currently not available" when that outranks — so the card header and the empty row stay blank.
         if(meta) meta.textContent = '';
         list.innerHTML = '';
+        _sgCards697(false); // 697
       }
       loader.style.display='none';
       return;
@@ -9217,6 +9223,7 @@ async function _loadSlotsCore(silent=false, opts={}){
 
     // Silent DOM update — only re-render if content changed
     updateNameExtLock();
+    _sgCards697(true); // 697: slots on screen → the identity card and the slots card are up (a quiet pass that found coverage too)
     if(list.dataset.lastHtml !== html){
       list.innerHTML = html;
       list.dataset.lastHtml = html;
@@ -21567,7 +21574,22 @@ function _wgMerge(){
   _wgCells = c;
 }
 function _wgReviewLabel(){ return (Object.keys(_wgCells).length || !Object.keys(_wgEdits).length) ? '✨ Suggest & Review' : '🗑 Review removals'; } // Build 504; 505: an empty week with nothing pending is not "removals"
-function _wgEdit(key, cell){ _wgEdits[key] = cell || null; _wgMerge(); _wgSaveDraft(); wgRender(); }
+// Build 698 (Tomas, Dec 1 8:56 PM: cleared Janice Tue 12/8, Reviewed, tapped the cell back to its saved state — the Review card still
+// said "Save All will also remove 1 saved shift … Janice Tue 12/8 Noc", and Save All WOULD have: the batch and _wgDeleteIds are a
+// snapshot taken at Review). A Review is a snapshot of the grid; any change to the grid after it — a tap, a chooser pick, a direct
+// write from the chooser — drops it, the way 571's Discard already did, and says so. Review again to save.
+function _wgDropReview698(){
+  try {
+    if(!((_currentImportEntries || []).length && _currentImportEntries.every(e => e && e._source === 'grid'))) return false;
+    _currentImportEntries.length = 0; Object.keys(importUnitSel).forEach(k => delete importUnitSel[k]);
+    window._wgDeleteIds = []; window._wgDeleteRows = [];
+    const _ir = document.getElementById('importResults'); if(_ir) _ir.style.display = 'none';
+    const _sn = document.getElementById('wgStaleNote'); if(_sn) _sn.innerHTML = '';
+    toast('The grid changed after Review — tap Suggest & Review again before saving');
+    return true;
+  } catch(e){ return false; }
+}
+function _wgEdit(key, cell){ _wgDropReview698(); _wgEdits[key] = cell || null; _wgMerge(); _wgSaveDraft(); wgRender(); }
 // The week's cells straight from BNSchedule. Reads one day early: a post-midnight Noc
 // partial is stored on the PREVIOUS evening's shift date but shown on the day it starts.
 async function _wgFetchBase(wk){
@@ -21941,7 +21963,7 @@ function _wgOutChooser(name, date, cur){
   document.body.appendChild(wrap);
   const close = () => wrap.remove();
   wrap.querySelector('#wgoCancel').onclick = close;
-  const b = wrap.querySelector('#wgoBack'); if(b) b.onclick = async () => { close(); try { await markBNAvailable(cur.rowId, name); } finally { if(_wgWeek) wgSetWeek(_wgWeek); } };
+  const b = wrap.querySelector('#wgoBack'); if(b) b.onclick = async () => { close(); _wgDropReview698(); try { await markBNAvailable(cur.rowId, name); } finally { if(_wgWeek) wgSetWeek(_wgWeek); } };
   wrap.addEventListener('click', e => { if(e.target === wrap) close(); });
 }
 function _wgChooser(name, date){
@@ -22030,11 +22052,11 @@ function _wgChooser(name, date){
   wrap.querySelector('#wgcClear').onclick = () => set(null);
   wrap.querySelector('#wgcCancel').onclick = close;
   if(_savedRow){ // Build 521
-    const u = wrap.querySelector('#wgcUnits'); if(u) u.onclick = () => { close(); editAssign(_savedRow.Id); };
-    const r = wrap.querySelector('#wgcRemoveNow'); if(r) r.onclick = () => { close(); removeAssignment(_savedRow.Id); };
-    const v = wrap.querySelector('#wgcUnavail'); if(v) v.onclick = async () => { close(); try { await markBNUnavailable(_savedRow.Id, _savedRow.name, _savedRow.date, _savedRow.shift); } finally { if(_wgWeek) wgSetWeek(_wgWeek); } }; // Build 552
-    const dd = wrap.querySelector('#wgcDedupe'); if(dd) dd.onclick = () => { close(); _wgDedupeKey(name, _savedRow.date, _savedRow.shift); }; // Build 556
-    const rb = wrap.querySelector('#wgcRebal'); if(rb) rb.onclick = async () => { close(); showBusy('Checking the shift…'); try { await repriceShift(_savedRow.date, _savedRow.shift, null); } finally { hideBusy(); if(_wgWeek) wgSetWeek(_wgWeek); } }; // Build 553; 555: the pre-confirm read is covered (the chip used to say "Working…") (Tomas): the flow ends in loadAssignments (the retired list) — re-read the grid so the cell turns OUT at once
+    const u = wrap.querySelector('#wgcUnits'); if(u) u.onclick = () => { close(); _wgDropReview698(); editAssign(_savedRow.Id); }; // 698
+    const r = wrap.querySelector('#wgcRemoveNow'); if(r) r.onclick = () => { close(); _wgDropReview698(); removeAssignment(_savedRow.Id); }; // 698
+    const v = wrap.querySelector('#wgcUnavail'); if(v) v.onclick = async () => { close(); _wgDropReview698(); try { await markBNUnavailable(_savedRow.Id, _savedRow.name, _savedRow.date, _savedRow.shift); } finally { if(_wgWeek) wgSetWeek(_wgWeek); } }; // Build 552
+    const dd = wrap.querySelector('#wgcDedupe'); if(dd) dd.onclick = () => { close(); _wgDropReview698(); _wgDedupeKey(name, _savedRow.date, _savedRow.shift); }; // Build 556 · 698
+    const rb = wrap.querySelector('#wgcRebal'); if(rb) rb.onclick = async () => { close(); _wgDropReview698(); showBusy('Checking the shift…'); try { await repriceShift(_savedRow.date, _savedRow.shift, null); } finally { hideBusy(); if(_wgWeek) wgSetWeek(_wgWeek); } }; // Build 553; 555: the pre-confirm read is covered (the chip used to say "Working…") (Tomas): the flow ends in loadAssignments (the retired list) — re-read the grid so the cell turns OUT at once
   }
   wrap.addEventListener('click', e => { if(e.target === wrap) close(); });
 }
