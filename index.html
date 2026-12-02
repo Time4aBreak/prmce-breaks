@@ -2479,7 +2479,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-02-701'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-02-702'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -19607,10 +19607,11 @@ async function bnUnitSwap(){
   // everything". The button reads back the split before it is tapped.
   let toCancel = [], toKeep = [];
   if(claims.length){
-    const _lbl = (k, n) => k === 0 ? `Cancel ${n === 1 ? 'the break' : `all ${n} breaks`} (tell the nurse${n === 1 ? '' : 's'})` : k === n ? `Keep ${n === 1 ? 'the break' : `all ${n} breaks`} — only the open slots move` : `Cancel ${n - k} · keep ${k}`;
+    // 702 (Tomas, 3:17 AM, three slots all one nurse's: "the name may be the same nurse or not here — let's avoid referencing"): count breaks, not nurses
+    const _lbl = (k, n) => k === 0 ? `Cancel ${n === 1 ? 'the break' : `all ${n} breaks`}` : k === n ? `Keep ${n === 1 ? 'the break' : `all ${n} breaks`} — only the open slots move` : `Cancel ${n - k} · keep ${k}`;
     const ans = await _swapModal(`
       <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${unit} — breaks already signed up</div>
-      <div style="font-size:.85rem;margin-bottom:10px">${claims.length} nurse${claims.length !== 1 ? 's have' : ' has'} signed up on ${unit} after now. Ticked breaks are still given; unticked ones are cancelled — tell those nurses.</div>
+      <div style="font-size:.85rem;margin-bottom:10px">${claims.length} break${claims.length !== 1 ? 's are' : ' is'} signed up on ${unit} after now. Ticked breaks are still given; unticked ones are cancelled — let whoever signed up know.</div>
       <div style="background:var(--bg);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:.9rem;line-height:1.5">${claims.map(b => `<label style="display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer"><input type="checkbox" data-keep="${escHTML(String(b.Id))}" checked style="width:20px;height:20px;margin:0;accent-color:var(--teal)"><span>${escHTML(bareName(b.NurseName))} — ${fmt12(b.SlotTime)}</span></label>`).join('')}</div>
       <div style="display:flex;gap:14px;margin-bottom:14px;font-size:.82rem"><a href="#" data-keepall="1" style="color:var(--teal-dk)">Keep all</a><a href="#" data-keepall="0" style="color:var(--teal-dk)">Keep none</a></div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
