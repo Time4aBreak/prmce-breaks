@@ -2479,7 +2479,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-01-698'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-02-701'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6655,6 +6655,22 @@ function pickUnit(u){
 
 // Build 697 (Tomas, Dec 1 8:52 PM, 8S Noc on the phone: "just hide the two empty cards when there's no break nurses"): with no
 // Break Relief the banner is the whole story — the identity card and the slots card hide; any render that lists slots shows both again.
+// Build 700 (Tomas, Dec 2 2:00 AM: "same say it once rule" for the end-of-shift pair): when the unit's slots are all behind it, the
+// banner alone says so — muted "9N Day had Break Relief until 5:15 PM" (the last rotation slot; the overlap branches' wording) —
+// and the card header, the list and the two cards go, as 695/697 do for no relief. The green "has a Break Nurse!" no longer
+// stands over a "coverage is complete" line.
+function _sgDone700(banner, meta, list, shift, lastSlot){
+  if(banner){
+    banner.style.display = 'block';
+    banner.style.background = 'var(--bg-alt,#f5f5f5)';
+    banner.style.borderColor = 'var(--border)';
+    banner.style.color = 'var(--muted)';
+    banner.innerHTML = `😒 <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> ${lastSlot ? `had Break Relief until ${fmt12(lastSlot)}` : 'has no Break Relief'}`;
+  }
+  if(meta) meta.textContent = '';
+  if(list) list.innerHTML = '';
+  _sgCards697(false);
+}
 function _sgCards697(on){ const d = on ? 'block' : 'none'; const a = document.getElementById('nameCard'), b = document.getElementById('slotsWrap'); if(a) a.style.display = d; if(b) b.style.display = d; }
 function updateNameCardVisibility(){
   const card = document.getElementById('nameCard');
@@ -8941,21 +8957,9 @@ async function _loadSlotsCore(silent=false, opts={}){
     });
 
     // If this unit's rotation slots are all past, show no slots — unit is done for this shift
-    if(unitDoneForShift){
-      // Build upcoming coverage dates — same logic as no-coverage banner
-      const _doneUpcoming = [];
-      for(let _di = 1; _di <= 7; _di++){
-        const _dfd = new Date(dt + 'T12:00:00'); _dfd.setDate(_dfd.getDate() + _di);
-        const _dfds = _dfd.toISOString().slice(0,10);
-        const _hasCov = allSchedsRaw.some(s =>
-          s.ShiftDate.slice(0,10) === _dfds && s.ShiftType === shift && s.Status !== 'inactive' &&
-          (() => { try { return JSON.parse(s.Units||'[]').includes(S.unit); } catch { return false; } })()
-        );
-        if(_hasCov) _doneUpcoming.push(_dfds);
-      }
-      const _doneFmt = d => { const [,m,dy] = d.split('-'); return `${parseInt(m)}/${parseInt(dy)}`; };
-      const _doneUpcomingHtml = ''; // Build 319 (Tomas): the third and last upcoming-dates line retired — the calendar shows them.
-      list.innerHTML = `<div class="empty">Break coverage for ${escHTML(S.unit)} ${escHTML(shift)} is complete for today's shift.${_doneUpcomingHtml}</div>`;
+    if(unitDoneForShift){ // 700: one line, in the banner (was: green "has a Break Nurse!" + "coverage … is complete" in the list)
+      const _lastRot = [...unitRotationSlots].filter(x => !(shift === 'Day' && toMin(x) >= SLOT_CUTOFF_DAY)).sort((a, b) => sortKey(a, shift) - sortKey(b, shift)).pop() || null; // the last slot THIS view could claim (Day staff's window ends 6:30 PM — later slots belong to the Noc overlap view)
+      _sgDone700(banner, meta, list, shift, _lastRot);
       loader.style.display = 'none';
       return;
     }
@@ -8983,11 +8987,14 @@ async function _loadSlotsCore(silent=false, opts={}){
     }
     if(!future.length){
       if(silent){ loader.style.display='none'; return; }
-      _sgCards697(true); // 697: the "coverage … is complete" line keeps its card; the no-relief gate below hides both
-      const emptyMsg = hasAnyRotation
-        ? `Break coverage for ${escHTML(S.unit)} ${escHTML(shift)} is complete for today's shift.`
-        : `No break slots available for ${escHTML(S.unit)} ${escHTML(shift)} this shift.`;
-      list.innerHTML=`<div class="empty">${emptyMsg}</div>`;
+      if(hasAnyRotation){ // 700: the shift is complete — the banner says so, once
+        const _lastRot = [...unitRotationSlots].filter(x => !(shift === 'Day' && toMin(x) >= SLOT_CUTOFF_DAY)).sort((a, b) => sortKey(a, shift) - sortKey(b, shift)).pop() || null; // the last slot THIS view could claim (Day staff's window ends 6:30 PM — later slots belong to the Noc overlap view)
+        _sgDone700(banner, meta, list, shift, _lastRot);
+        loader.style.display='none';
+        return;
+      }
+      _sgCards697(true); // 697 (the no-relief gate below hides both again)
+      list.innerHTML=`<div class="empty">No break slots available for ${escHTML(S.unit)} ${escHTML(shift)} this shift.</div>`;
       // Build 358 (Tomas, the coherence gate): a crossover BN was projected
       // onto this unit but her rotation never lands here — zero rows while
       // "covering" is non-empty. The banner and header stop promising her:
@@ -10528,9 +10535,10 @@ async function loadOtherSlots(silent=false){
       }
     }
 
-    if(!allEntries.length){
+    if(!allEntries.length){ // 700: the banner carries it ("has no Break Relief" / "has no available Break Relief"); list and cards go
       meta.textContent = '';
-      list.innerHTML = '<div class="empty">No break slots available for the remainder of your shift.</div>';
+      list.innerHTML = '';
+      _sgCards697(false);
       loader.style.display = 'none';
       return;
     }
@@ -10705,6 +10713,7 @@ function renderOtherSlotsFromCache(){
       html.push(_row({ raw: b.CoveredBy || '', disp: '' }, b));
     });
   }
+  _sgCards697(true); // 700: rows on screen → both cards up
   list.innerHTML = html.join('');
 }
 
@@ -16536,7 +16545,7 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
         toast(`✓ Removed ${what}`);
         const _ir = document.getElementById('importResults'); if(_ir) _ir.style.display = 'none';
         setImportActionsActive(false);
-        if(_wgWeek){ try { wgSetWeek(_wgWeek); } catch(e){} }
+        _wgRereadAfterWrite699(); // 699: guarded re-read (was a bare wgSetWeek)
       } catch(e){
         console.error('removals-only save failed:', e);
         toast(`Couldn't remove — ${(e && e.message) || e || 'unknown error'}. Review again to retry.`, true);
@@ -16619,6 +16628,7 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
     }
     // Build 484: rows the grid no longer has (cleared / moved) go with the same save
     try { const del = (window._wgDeleteIds || []).slice(); if(del.length && entriesToProcess.every(e => e._source === 'grid')){ setPhase(`Removing ${del.length} shift${del.length === 1 ? '' : 's'} no longer on the grid...`, 'Removing...'); await gasCallPost({ action: 'batchDelete', sheet: LISTS.schedule, ids: encodeURIComponent(JSON.stringify(del)) }); await _forgetShifts((window._wgDeleteRows || []).filter(r => del.includes(r.Id))); } window._wgDeleteIds = []; window._wgDeleteRows = []; } catch(e){ console.warn('stale-row delete failed (non-fatal):', e && e.message); }
+    const _reread699 = _gridBatch488 ? _wgRereadAfterWrite699() : null; // 699: the grid re-reads NOW (rows + removals are on the sheet); the tail below changes no schedule rows
 
     // Warm BN defaults from BNState — coordinator device may not have them cached
     const bnPairs = indices.map(i => ({ name: entriesToProcess[i].name, shift: entriesToProcess[i].shift }));
@@ -16809,7 +16819,9 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
       _impGateAcks = new Set(); window._impRosterBefore = null;
       // Build 488: the grid re-reads the sheet; edits that landed prune themselves, any that didn't stay marked unsaved
       // Build 571: ...and the page returns to the top of the grid — the changed week active, the stack back below it
-      if(_gridBatch488 && _wgWeek){ try { _wgScrollAfterRender = true; wgSetWeek(_wgWeek); } catch(e){} }
+      // 699: the re-read ran at the write (under the overlay, with the batch still open, so 571's one-week focus hid the stack);
+      // now that the batch is closed, one render brings the stacked weeks and the Weeks toggle back — no second read.
+      if(_gridBatch488 && _wgWeek){ if(_reread699){ try { wgRender(); } catch(e){} } else { try { _wgScrollAfterRender = true; wgSetWeek(_wgWeek); } catch(e){} } }
     }
 
   } catch(e) {
@@ -19544,13 +19556,15 @@ async function toggleGapsGiven(firstId){
 // as rotation pins → which unit instead (the pause picker: ★ suggested, the other open same-wing units nobody holds,
 // "just drop", or Cancel). Not written to the unit sub log: that ledger belongs to pause/reopen, whose reopen would
 // otherwise offer to "switch back" a swap the unit itself asked for.
-function _swapModal(html){
+// 701: `wire(m)` runs once the modal is on screen (checkbox handlers); with `read(m)` the promise resolves { pick, extra: read(m) }.
+function _swapModal(html, opts){
   return new Promise(resolve => {
     const m = document.createElement('div'); m.id = 'bnSwapModal';
     m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
     m.innerHTML = `<div style="background:var(--card);border-radius:12px;padding:24px;max-width:420px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">${html}</div>`;
     document.body.appendChild(m);
-    m.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => { m.remove(); resolve(b.getAttribute('data-pick')); }; });
+    try { if(opts && opts.wire) opts.wire(m); } catch(e){}
+    m.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => { const pick = b.getAttribute('data-pick'); let extra; try { if(opts && opts.read) extra = opts.read(m); } catch(e){} m.remove(); resolve(opts && opts.read ? { pick, extra } : pick); }; });
   });
 }
 async function bnUnitSwap(){
@@ -19587,20 +19601,34 @@ async function bnUnitSwap(){
   // 2 — her staff breaks already claimed on that unit and still ahead
   const claims = bookings.filter(b => isStaffBooking(b) && String(b.IsCancelled) !== '1' && b.Unit === unit && bnOwns(b, unitSet, BNS.name) && _slotIsAhead((b.SlotDate || '').slice(0, 10), b.SlotTime, shift))
     .sort((a, b) => sortKey(normSlot(a.SlotTime), shift) - sortKey(normSlot(b.SlotTime), shift));
-  let cancelClaims = false;
+  // Build 701 (Tomas, Dec 2 2:00 AM, a 7N swap with six breaks listed: "this is all or nothing, can we allow which to keep"): one
+  // checkbox per break — ticked = still given (kept with the BN as a rotation pin, as "No" did), unticked = cancelled (as "Yes"
+  // did). All ticked to start (cancelling a nurse's break is the costlier mistake); "Keep none" is the one-tap "the unit declined
+  // everything". The button reads back the split before it is tapped.
+  let toCancel = [], toKeep = [];
   if(claims.length){
+    const _lbl = (k, n) => k === 0 ? `Cancel ${n === 1 ? 'the break' : `all ${n} breaks`} (tell the nurse${n === 1 ? '' : 's'})` : k === n ? `Keep ${n === 1 ? 'the break' : `all ${n} breaks`} — only the open slots move` : `Cancel ${n - k} · keep ${k}`;
     const ans = await _swapModal(`
       <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${unit} — breaks already signed up</div>
-      <div style="font-size:.85rem;margin-bottom:10px">${claims.length} nurse${claims.length !== 1 ? 's have' : ' has'} signed up on ${unit} after now:</div>
-      <div style="background:var(--bg);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:.85rem;line-height:1.6">${claims.map(b => `• ${escHTML(bareName(b.NurseName))} — ${fmt12(b.SlotTime)}`).join('<br>')}</div>
-      <div style="font-size:.85rem;margin-bottom:10px">Did ${unit} decline <strong>all</strong> remaining coverage?</div>
+      <div style="font-size:.85rem;margin-bottom:10px">${claims.length} nurse${claims.length !== 1 ? 's have' : ' has'} signed up on ${unit} after now. Ticked breaks are still given; unticked ones are cancelled — tell those nurses.</div>
+      <div style="background:var(--bg);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:.9rem;line-height:1.5">${claims.map(b => `<label style="display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer"><input type="checkbox" data-keep="${escHTML(String(b.Id))}" checked style="width:20px;height:20px;margin:0;accent-color:var(--teal)"><span>${escHTML(bareName(b.NurseName))} — ${fmt12(b.SlotTime)}</span></label>`).join('')}</div>
+      <div style="display:flex;gap:14px;margin-bottom:14px;font-size:.82rem"><a href="#" data-keepall="1" style="color:var(--teal-dk)">Keep all</a><a href="#" data-keepall="0" style="color:var(--teal-dk)">Keep none</a></div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
-        <button type="button" class="btn btn-pick" data-pick="yes" style="width:100%;text-align:left">Yes — cancel ${claims.length === 1 ? 'this break' : `these ${claims.length} breaks`} (tell the nurses)</button>
-        <button type="button" class="btn btn-pick" data-pick="no" style="width:100%;text-align:left">No — I'll still give ${claims.length === 1 ? 'that break' : 'those breaks'}; only the open slots move</button>
+        <button type="button" class="btn btn-pick" data-pick="go" style="width:100%;text-align:left">${_lbl(claims.length, claims.length)}</button>
       </div>
-      <button type="button" class="btn btn-ghost" data-pick="" style="color:var(--muted)">Cancel</button>`);
-    if(!ans) return;
-    cancelClaims = ans === 'yes';
+      <button type="button" class="btn btn-ghost" data-pick="" style="color:var(--muted)">Cancel</button>`, {
+      wire: m => {
+        const boxes = [...m.querySelectorAll('input[data-keep]')], go = m.querySelector('[data-pick="go"]');
+        const paint = () => { go.textContent = _lbl(boxes.filter(c => c.checked).length, boxes.length); };
+        boxes.forEach(c => { c.onchange = paint; });
+        m.querySelectorAll('a[data-keepall]').forEach(a => { a.onclick = e => { e.preventDefault(); const on = a.getAttribute('data-keepall') === '1'; boxes.forEach(c => { c.checked = on; }); paint(); }; });
+      },
+      read: m => new Set([...m.querySelectorAll('input[data-keep]:checked')].map(c => c.getAttribute('data-keep')))
+    });
+    if(!ans || !ans.pick) return;
+    const keepIds = ans.extra || new Set();
+    toKeep = claims.filter(b => keepIds.has(String(b.Id)));
+    toCancel = claims.filter(b => !keepIds.has(String(b.Id)));
   }
 
   // 3 — which unit instead (the pause picker's rules: same wing, open now, not hers, not held by another BN this shift)
@@ -19630,17 +19658,17 @@ async function bnUnitSwap(){
   showBusy(substitute ? `Swapping ${unit} for ${substitute}…` : `Dropping ${unit}…`);
   let cancelled = 0, kept = 0;
   try {
-    if(cancelClaims && claims.length){
-      await gasCallPost({ action: 'batchDelete', sheet: LISTS.bookings, ids: encodeURIComponent(JSON.stringify(claims.map(b => b.Id))) });
-      cancelled = claims.length;
+    if(toCancel.length){ // 701: the unticked ones
+      await gasCallPost({ action: 'batchDelete', sheet: LISTS.bookings, ids: encodeURIComponent(JSON.stringify(toCancel.map(b => b.Id))) });
+      cancelled = toCancel.length;
     }
-    if(!cancelClaims && claims.length){
+    if(toKeep.length){ // 701: the ticked ones
       // Kept breaks stay hers on the dropped unit — the Edit card's Keep (143/479): both stamps say so, and that stamp is
       // what makes a foreign-unit slot a legitimate pin for bulkSave's rotation rebuild (its pins are keyed by CreatedBy)
       // and for the Prod Log's staleness validator (226), which would otherwise recompute the pin away.
-      const toStamp = claims.filter(b => b.CreatedBy !== BNS.name || b.CoveredBy !== BNS.name);
+      const toStamp = toKeep.filter(b => b.CreatedBy !== BNS.name || b.CoveredBy !== BNS.name);
       if(toStamp.length) await spBatchUpsert(LISTS.bookings, toStamp.map(b => ({ matchFields: { Id: b.Id }, data: { CreatedBy: BNS.name, CoveredBy: BNS.name } })));
-      kept = claims.length;
+      kept = toKeep.length;
     }
     await bulkSaveUnitsAndRotations([{ schedId: mine.Id, bn: BNS.name, date: dt, shift, oldUnits: units, newUnits, substitute }]);
     try { clearCoverageCountsCache(); } catch(e){}
@@ -21590,6 +21618,18 @@ function _wgDropReview698(){
   } catch(e){ return false; }
 }
 function _wgEdit(key, cell){ _wgDropReview698(); _wgEdits[key] = cell || null; _wgMerge(); _wgSaveDraft(); wgRender(); }
+// Build 699 (Tomas, Dec 1 7:50 AM, 694's live check: "it took about 4 seconds after the toast for the dash cell to go solid … a tap
+// guard might help avoid confusion"; Dec 2 2:00 AM "2"): Save All's grid re-read used to start only when the overlay came down
+// (one BNState read + the week read ≈ 4 s, the cell wearing its staged look meanwhile). Now the re-read starts the moment the rows
+// and the removals have landed — before the rotations, wing history and verification — so it normally paints under the overlay;
+// and from the write until that re-read has rendered, a grid tap is refused with a toast instead of re-staging a cell.
+let _wgSaving699 = false;
+function _wgRereadAfterWrite699(){
+  if(!_wgWeek) return Promise.resolve();
+  _wgSaving699 = true; _wgScrollAfterRender = true;
+  let p; try { p = Promise.resolve(wgSetWeek(_wgWeek)); } catch(e){ p = Promise.resolve(); }
+  return p.catch(() => {}).finally(() => { _wgSaving699 = false; });
+}
 // The week's cells straight from BNSchedule. Reads one day early: a post-midnight Noc
 // partial is stored on the PREVIOUS evening's shift date but shown on the day it starts.
 async function _wgFetchBase(wk){
@@ -21928,6 +21968,7 @@ function wgRender(){
 }
 function wgTap(name, date){
   const key = `${name}|${date}`;
+  if(_wgSaving699){ toast('Saving — the grid is catching up'); return; } // 699
   if(_wgBaseState !== 'ok') return;
   // Build 569: the current week is the default now, so past days sit under the thumb — an empty cell on a day that
   // has passed takes no new shift (a saved cell still opens its chooser: Units, Mark Available, Remove).
