@@ -9,6 +9,11 @@
 <meta name="apple-mobile-web-app-title" content="PRMCE Breaks">
 <meta name="theme-color" content="#0F5A55">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- Build 696 (Tomas, Dec 1 8:12 PM, the first Lenovo tablet: the home-screen icon still opened with the address bar): the web
+     manifest Chrome on Android wants before "Install app" / Add to Home screen launches standalone (full screen, teal status bar).
+     Files beside this one in the repo: manifest.webmanifest, icon-192.png, icon-512.png, icon-maskable-512.png. No service worker,
+     by the 343 decision — Chrome 108+ installs from its menu without one, and a worker would sit between the app and a deploy. -->
+<link rel="manifest" href="manifest.webmanifest">
 <title>PRMCE Breaks</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
 <style>
@@ -2474,7 +2479,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-01-694'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-01-696'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -8996,7 +9001,10 @@ async function _loadSlotsCore(silent=false, opts={}){
           banner.style.color = 'var(--muted)';
           banner.innerHTML = `😒 <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> has no Break Relief`;
         }
-        if(meta) meta.textContent = `${S.unit} ${shift} no Break Nurse this shift 😒`;
+        // Build 695 (Tomas, Dec 1 8:48 AM, 9N Day on the phone: "we only need to say it once"): the banner carries the line —
+        // muted here, or the amber "currently not available" when that outranks — so the card header and the empty row stay blank.
+        if(meta) meta.textContent = '';
+        list.innerHTML = '';
       }
       loader.style.display='none';
       return;
