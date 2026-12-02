@@ -2494,7 +2494,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-02-704'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-02-706'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6683,9 +6683,13 @@ function _sgDone700(banner, meta, list, shift, lastSlot){
     banner.innerHTML = `😒 <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> ${lastSlot ? `had Break Relief until ${fmt12(lastSlot)}` : 'has no Break Relief'}`;
   }
   if(meta) meta.textContent = '';
-  if(list) list.innerHTML = '';
+  if(list){ list.innerHTML = ''; try { delete list.dataset.lastHtml; } catch(e){} }
   _sgCards697(false);
 }
+// Build 705 (Tomas, Dec 2 4:54 AM, 7N after a swap took its last slots: "should 7N history still be review[able]"): yes — in the
+// done state the slots card stays up for the "Review Shift History" fold alone when the shift has claimed breaks behind it; the
+// identity card (nothing to claim) stays hidden.
+function _sgHistOnly705(){ const a = document.getElementById('nameCard'), b = document.getElementById('slotsWrap'); if(a) a.style.display = 'none'; if(b) b.style.display = 'block'; }
 function _sgCards697(on){ const d = on ? 'block' : 'none'; const a = document.getElementById('nameCard'), b = document.getElementById('slotsWrap'); if(a) a.style.display = d; if(b) b.style.display = d; }
 function updateNameCardVisibility(){
   const card = document.getElementById('nameCard');
@@ -8972,11 +8976,11 @@ async function _loadSlotsCore(silent=false, opts={}){
     });
 
     // If this unit's rotation slots are all past, show no slots — unit is done for this shift
+    let _done705 = false;
     if(unitDoneForShift){ // 700: one line, in the banner (was: green "has a Break Nurse!" + "coverage … is complete" in the list)
       const _lastRot = [...unitRotationSlots].filter(x => !(shift === 'Day' && toMin(x) >= SLOT_CUTOFF_DAY)).sort((a, b) => sortKey(a, shift) - sortKey(b, shift)).pop() || null; // the last slot THIS view could claim (Day staff's window ends 6:30 PM — later slots belong to the Noc overlap view)
       _sgDone700(banner, meta, list, shift, _lastRot);
-      loader.style.display = 'none';
-      return;
+      _done705 = true; // 705: carry on — the claimed breaks behind us still render, under the history fold (no live rows can follow: every rotation slot is past)
     }
     // Diagnostic: log when coverage exists but no slots found
     if(!future.length && covering.length > 0){
@@ -9235,6 +9239,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       }); // Build 287: end per-stream
     });
     html = _histFold690(_hist690) + html; // Build 690
+    if(_done705 && !_hist690){ loader.style.display = 'none'; return; } // 705: done and nothing to review — the banner alone (700)
     // Stale-callback guard: if a newer loadSlots() invocation has started,
     // bail BEFORE touching the DOM. Previously this check ran AFTER the
     // innerHTML assignment, which meant a stale call could repaint with
@@ -9245,7 +9250,7 @@ async function _loadSlotsCore(silent=false, opts={}){
 
     // Silent DOM update — only re-render if content changed
     updateNameExtLock();
-    _sgCards697(true); // 697: slots on screen → the identity card and the slots card are up (a quiet pass that found coverage too)
+    if(_done705) _sgHistOnly705(); else _sgCards697(true); // 697: slots on screen → both cards up (a quiet pass that found coverage too) · 705: done → the history fold alone
     if(list.dataset.lastHtml !== html){
       list.innerHTML = html;
       list.dataset.lastHtml = html;
@@ -11162,7 +11167,22 @@ function _slotIsAhead(date, hhmm, shift){
 // wing history (left there, the dealer believes she covered that wing on a day she never worked).
 // ONE helper for every path that deletes a row (Remove from this shift, the grid's Save All).
 // The history is re-read first and written only if it changed: a cold cache must never wipe it.
+// Build 706 (Tomas, Dec 2 7:31 AM: "janice wasn't scheduled but she had breaks showing coverage" — the orphan check found 153 BN
+// break rows in 30 nurse/date/shift groups with no schedule row behind them: templates applied (applyDefaultToAll, the Nov 15
+// add-on) and the row later cleared through the grid, Remove, or the roster): a deleted row takes her OWN break rows for that
+// shift with it — the ones still ahead (a taken break is history; 619's standard). One bookings read over the rows' date span,
+// one batchDelete; a failure here is logged, never fatal to the removal.
+async function _forgetBreakRows706(list){
+  const dates = list.map(r => r && r.date).filter(Boolean).sort();
+  if(!dates.length) return 0;
+  const bk = await spGet(LISTS.bookings, `SlotDate ge '${dates[0]}' and SlotDate le '${dates[dates.length - 1]}T23' and IsBNBreak eq 1`);
+  const keys = new Set(list.map(r => `${r.name}|${r.date}|${r.shift}`));
+  const gone = (bk || []).filter(b => isBNBreak(b) && keys.has(`${b.NurseName}|${String(b.SlotDate).slice(0, 10)}|${b.ShiftType}`) && _slotIsAhead(String(b.SlotDate).slice(0, 10), b.SlotTime, b.ShiftType));
+  if(gone.length) await gasCallPost({ action: 'batchDelete', sheet: LISTS.bookings, ids: encodeURIComponent(JSON.stringify(gone.map(b => b.Id))) });
+  return gone.length;
+}
 async function _forgetShifts(list){
+  try { await _forgetBreakRows706(list); } catch(e){ console.warn('[forgetShifts] her break rows were not removed:', e && e.message); } // 706
   for(const r of list){ try { await syncedLS.delete(rotationKey(r.name, r.date, r.shift)); } catch(e){} }
   const groups = {}; list.forEach(r => { (groups[`${r.name}|${r.shift}`] ||= []).push(r.date); });
   try { await syncedLS.refreshMany(Object.keys(groups).map(g => { const [n, sh] = g.split('|'); return `bnWingHistory_${n}_${sh}`; })); }
@@ -22396,6 +22416,9 @@ async function removeImportedName(name){
     toast(`Failed to delete ${firstName(name)}'s assignments: ${(e && e.message) || e || 'unknown error'}`, true);
     return;
   }
+  // Build 706: the rows' own break rows and rotations go the way every other row deletion's do (the wing history is
+  // cleared wholesale just below, so the per-day trim inside is moot here).
+  try { await _forgetShifts(upcoming.map(s => ({ name, date: String(s.ShiftDate).slice(0, 10), shift: s.ShiftType }))); } catch(e){}
 
   // Clear the BN's wing history — they're gone permanently, their history
   // shouldn't influence future fairness calcs for whoever takes their
