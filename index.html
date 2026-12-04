@@ -2494,7 +2494,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-02-706'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-04-707'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6674,6 +6674,15 @@ function pickUnit(u){
 // banner alone says so — muted "9N Day had Break Relief until 5:15 PM" (the last rotation slot; the overlap branches' wording) —
 // and the card header, the list and the two cards go, as 695/697 do for no relief. The green "has a Break Nurse!" no longer
 // stands over a "coverage is complete" line.
+// Build 707 (Tomas, Dec 4 5:19 AM, 4A Noc on the phone: "4A Noc had Break Relief until 7:35 AM" — past tense, future time): the
+// done-state time is the last rotation slot THIS view could claim. Day staff's window ends 6:30 PM (640 Z2 dropped the later slots —
+// they belong to the Noc overlap view); the Noc mirror was missing — 6:30 AM onward is the morning overlap, the arriving Day crew's
+// to sign up — so a Noc view with every claimable slot behind it named an overlap slot. Both views drop the other view's slots now.
+function _sgLastClaimable707(rot, shift){
+  const nocEnd = sortKey(fromMin(getOverlapRange('Day').min), 'Noc'); // 06:30 — the morning overlap's start
+  return [...rot].filter(x => !(shift === 'Day' && toMin(x) >= SLOT_CUTOFF_DAY) && !(shift === 'Noc' && sortKey(x, 'Noc') >= nocEnd))
+    .sort((a, b) => sortKey(a, shift) - sortKey(b, shift)).pop() || null;
+}
 function _sgDone700(banner, meta, list, shift, lastSlot){
   if(banner){
     banner.style.display = 'block';
@@ -8978,7 +8987,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     // If this unit's rotation slots are all past, show no slots — unit is done for this shift
     let _done705 = false;
     if(unitDoneForShift){ // 700: one line, in the banner (was: green "has a Break Nurse!" + "coverage … is complete" in the list)
-      const _lastRot = [...unitRotationSlots].filter(x => !(shift === 'Day' && toMin(x) >= SLOT_CUTOFF_DAY)).sort((a, b) => sortKey(a, shift) - sortKey(b, shift)).pop() || null; // the last slot THIS view could claim (Day staff's window ends 6:30 PM — later slots belong to the Noc overlap view)
+      const _lastRot = _sgLastClaimable707(unitRotationSlots, shift); // 707: the last slot THIS view could claim
       _sgDone700(banner, meta, list, shift, _lastRot);
       _done705 = true; // 705: carry on — the claimed breaks behind us still render, under the history fold (no live rows can follow: every rotation slot is past)
     }
@@ -9007,7 +9016,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     if(!future.length){
       if(silent){ loader.style.display='none'; return; }
       if(hasAnyRotation){ // 700: the shift is complete — the banner says so, once
-        const _lastRot = [...unitRotationSlots].filter(x => !(shift === 'Day' && toMin(x) >= SLOT_CUTOFF_DAY)).sort((a, b) => sortKey(a, shift) - sortKey(b, shift)).pop() || null; // the last slot THIS view could claim (Day staff's window ends 6:30 PM — later slots belong to the Noc overlap view)
+        const _lastRot = _sgLastClaimable707(unitRotationSlots, shift); // 707: the last slot THIS view could claim
         _sgDone700(banner, meta, list, shift, _lastRot);
         loader.style.display='none';
         return;
