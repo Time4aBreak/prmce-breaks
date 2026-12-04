@@ -1034,6 +1034,15 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
 const UNITS = ['3A','4A','5A','6A','7A','3C','4C','6N','7N','8N','8S','9N','9S','10N','10S'];
 // Staff-facing units — 3C and 4C are separate buttons; C_PAIR is admin/BN only
 const STAFF_UNITS = ['3A','4A','5A','6A','7A','3C','4C','6N','7N','8N','8S','9N','9S','10N','10S'];
+// Build 708 (Tomas, Dec 4 5:51 AM): BOARDERS — overflow patients in ED Pod 100 / ED Pod 200 / 6S / 7S, open now and then. A boarder
+// area is a unit a Break Nurse can be pointed at through Edits and can log breaks on, but it is NEVER dealt into a rotation and never
+// offers slots to claim ("the workflow on these units is much more fast paced and unpredictable" — the BN rounds). Closed by default
+// (getUnitStatus); opened/closed from the Boarders pill in Units to Cover. Kept OUT of UNITS / STAFF_UNITS / the wing lists on
+// purpose: the dealer, Suggest & Review, acuity, absorption and the per-unit reports never see them unless a build says so.
+const BOARDER_UNITS = ['ED100', 'ED200', '6S', '7S'];
+const BOARDER_LABELS = { ED100: 'ED Pod 100', ED200: 'ED Pod 200', '6S': '6S', '7S': '7S' };
+function isBoarderUnit(u){ return BOARDER_UNITS.includes(u); }
+function unitLabel708(u){ return BOARDER_LABELS[u] || u; }
 
 // ── 3C open/closed status ─────────────────────────────
 function get3CDefault(){
@@ -1242,7 +1251,7 @@ function getUnitSchedules(){
 function getUnitStatus(unit){
   // Default to 'open' for any unit not explicitly tracked. New units come
   // online open until admin says otherwise.
-  return getUnitStatuses()[unit] || 'open';
+  return getUnitStatuses()[unit] || (isBoarderUnit(unit) ? 'closed' : 'open'); // Build 708: boarder areas start closed
 }
 
 function getUnitSchedule(unit){
@@ -2494,7 +2503,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-04-707'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-04-708'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4009,6 +4018,14 @@ function refreshUnitStatusGrid(){
       d.onclick = () => openUnitStatusModal(u);
       const cell = grid.querySelector(`[data-slot="${u}"]`); if(cell) cell.replaceWith(d); else grid.appendChild(d);
     });
+    // Build 708: a third row — one Boarders pill naming the open areas; faded like a paused unit when none is open
+    { const br = document.createElement('div'); br.className = 'wing-row';
+      const b = document.createElement('div'); b.className = 'uc'; b.id = 'usg-boarders'; b.style.gridColumn = '1 / span 4';
+      const openB = BOARDER_UNITS.filter(u => isUnitOpenAt(u, now));
+      b.textContent = openB.length ? `Boarders · ${openB.map(unitLabel708).join(', ')}` : 'Boarders';
+      if(!openB.length) b.style.opacity = '0.45';
+      b.onclick = () => openBoardersModal();
+      br.appendChild(b); (grid.querySelector('.wing-rows') || grid).appendChild(br); }
   }
   // Render any scheduled future status changes
   const sched = document.getElementById('unitStatusScheduled');
@@ -4513,6 +4530,45 @@ function _fmtUnitDateTime(d){
 function _closeUnitStatusModal(){
   const m = document.getElementById('unitStatusModal');
   if(m) m.remove();
+}
+
+// Build 708: the Boarders modal — four checkboxes, written directly. No pause/resume preview: a boarder area never has slots or
+// bookings to cancel or a rotation to re-deal, so there is nothing to show.
+function openBoardersModal(){
+  _closeUnitStatusModal();
+  const now = new Date();
+  const modal = document.createElement('div');
+  modal.id = 'unitStatusModal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  modal.innerHTML = `
+    <div style="background:var(--card);border-radius:12px;padding:24px;max-width:400px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
+      <div style="font-weight:700;font-size:1.05rem;margin-bottom:4px">Boarders</div>
+      <div style="font-size:.85rem;color:var(--muted);margin-bottom:14px;line-height:1.45">Overflow areas with boarder patients. An open area can be given to a Break Nurse through Edits; it is never dealt into a rotation and offers no slots to claim — the Break Nurse rounds and logs the breaks.</div>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
+        ${BOARDER_UNITS.map(u => `<label style="display:flex;align-items:center;gap:10px;font-size:.95rem;cursor:pointer"><input type="checkbox" data-boarder="${u}" ${isUnitOpenAt(u, now) ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--teal)"> ${escHTML(unitLabel708(u))}</label>`).join('')}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button type="button" class="btn btn-primary" onclick="_boardersSave708(this)">Save</button>
+        <button type="button" class="btn btn-ghost" onclick="_closeUnitStatusModal()">Go back</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+}
+async function _boardersSave708(btn){
+  const boxes = [...document.querySelectorAll('#unitStatusModal input[data-boarder]')];
+  const statuses = getUnitStatuses(); const now = new Date(); const changed = [];
+  boxes.forEach(b => {
+    const u = b.dataset.boarder, want = b.checked ? 'open' : 'closed';
+    if((isUnitOpenAt(u, now) ? 'open' : 'closed') !== want){ statuses[u] = want; changed.push(`${unitLabel708(u)} ${want}`); }
+  });
+  if(!changed.length){ _closeUnitStatusModal(); return; }
+  if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
+  try { await syncedLS.set('unitStatuses', statuses); }
+  catch(e){ toast(`Could not save — ${(e && e.message) || e}`, true); if(btn){ btn.disabled = false; btn.textContent = 'Save'; } return; }
+  _closeUnitStatusModal();
+  toast(`Boarders: ${changed.join(', ')}`);
+  refreshUnitStatusGrid();
+  try { if(typeof buildStaffUnitGrid === 'function') buildStaffUnitGrid(); } catch(e){}
 }
 
 async function openUnitStatusModal(unit){
@@ -6023,10 +6079,8 @@ function init(){
     _tpSync('aPartStart'); _tpSync('aPartEnd'); }
   const ag = document.getElementById('aUnits');
   ag.innerHTML = _wingRowsHtml(u => `<div data-slot="${u}"></div>`); // Build 444: wing rows, as on Settings
-  [..._WING_ROW_A, ..._WING_ROW_D].forEach(u=>{
-    const d=document.createElement('div');
-    d.className='uc'; d.textContent=u; d.id=`au-${u}`;
-    d.onclick=async ()=>{
+  // Build 708: one tap handler for the wing chips and the Boarders row below them
+  const _auToggle708 = async (u, d) => {
       const i = S.aUnits.indexOf(u);
       // Removing (already in array): just toggle off, no modal needed.
       if(i >= 0){
@@ -6044,15 +6098,23 @@ function init(){
       if(date && shift && u !== 'C_PAIR'){
         const open = isUnitOpenForShiftEffective(u, date, shift);
         if(!open){
-          toast(`Please open ${u} in UNITS TO COVER to assign`);
+          toast(isBoarderUnit(u) ? `Please open ${unitLabel708(u)} under Boarders in UNITS TO COVER to assign` : `Please open ${u} in UNITS TO COVER to assign`); // Build 708
           return;
         }
       }
       S.aUnits.push(u);
       d.classList.add('on');
-    };
+  };
+  [..._WING_ROW_A, ..._WING_ROW_D].forEach(u=>{
+    const d=document.createElement('div');
+    d.className='uc'; d.textContent=u; d.id=`au-${u}`;
+    d.onclick = () => _auToggle708(u, d);
     const cell = ag.querySelector(`[data-slot="${u}"]`); if(cell) cell.replaceWith(d); else ag.appendChild(d); // Build 444
   });
+  // Build 708: the Boarders row — the four overflow areas, two columns each; a closed one refuses like any paused unit
+  { const br = document.createElement('div'); br.className = 'wing-row';
+    BOARDER_UNITS.forEach(u => { const d = document.createElement('div'); d.className = 'uc'; d.textContent = unitLabel708(u); d.id = `au-${u}`; d.style.gridColumn = 'span 2'; d.onclick = () => _auToggle708(u, d); br.appendChild(d); });
+    (ag.querySelector('.wing-rows') || ag).appendChild(br); }
 
   // Summary unit filter
   const sf=document.getElementById('summFilter');
@@ -7783,7 +7845,7 @@ async function recalculateRotation(bnName, date, shift, asOf=null, preloads=null
   scheds.forEach(s => {
     if(String(s.IsSupplemental) === '1') return;
     if((s.Status || '') === 'inactive') return;
-    try { JSON.parse(s.Units||'[]').forEach(u => { if(!rawUnits.includes(u)) rawUnits.push(u); }); } catch{}
+    try { JSON.parse(s.Units||'[]').forEach(u => { if(!rawUnits.includes(u) && !isBoarderUnit(u)) rawUnits.push(u); }); } catch{} // Build 708: boarder areas are never dealt
   });
   if(!rawUnits.length) return null;
   // Expand C_PAIR based on 3C status for this date, then drop any closed units.
