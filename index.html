@@ -174,7 +174,7 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 .info-bar{font-size:.75rem;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 
 /* ── Toast ── */
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(calc(100% + 32px));background:#1a1a2e;color:white;padding:11px 26px;border-radius:99px;font-size:.875rem;font-weight:600;box-shadow:0 4px 24px rgba(0,0,0,.35);transition:transform .3s cubic-bezier(.34,1.56,.64,1);z-index:999;white-space:normal;max-width:min(92vw,560px);text-align:center;line-height:1.45;pointer-events:none}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(calc(100% + 32px));background:#1a1a2e;color:white;padding:11px 26px;border-radius:99px;font-size:.875rem;font-weight:600;box-shadow:0 4px 24px rgba(0,0,0,.35);transition:transform .3s cubic-bezier(.34,1.56,.64,1);z-index:10050;/* Build 710: above every modal (9990–9999) — a toast raised under the Edit modal was invisible */white-space:normal;max-width:min(92vw,560px);text-align:center;line-height:1.45;pointer-events:none}
 .toast.show{transform:translateX(-50%) translateY(0)}
 .toast.err{background:#1a1a2e}
 
@@ -1459,6 +1459,9 @@ async function warmUnitStatuses(){
     ]);
     migrate3CIntoUnitStatuses();
     try { initRampCard(); initAcuityCard(); initSlotCard(); } catch(e){}
+    // Build 710: the picker is built at boot before this warm lands — a device with no cached statuses (a fresh tablet, a
+    // cleared browser) drew every unit open and no Boarders row until a later tick noticed. Repaint only if the open set moved.
+    try { if(typeof refreshStaffUnitGridIfChanged === 'function') refreshStaffUnitGridIfChanged(); } catch(e){}
   } catch{}
 }
 
@@ -2503,7 +2506,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-04-709'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-04-710'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4543,7 +4546,7 @@ function openBoardersModal(){
   modal.innerHTML = `
     <div style="background:var(--card);border-radius:12px;padding:24px;max-width:400px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
       <div style="font-weight:700;font-size:1.05rem;margin-bottom:4px">Boarders</div>
-      <div style="font-size:.85rem;color:var(--muted);margin-bottom:14px;line-height:1.45">Overflow areas with boarder patients. An open area can be given to a Break Nurse through Edits; it is never dealt into a rotation and offers no slots to claim — the Break Nurse rounds and logs the breaks.</div>
+      <div style="font-size:.85rem;color:var(--muted);margin-bottom:14px;line-height:1.45">Assign to a Break Nurse through Edits on the Schedule tab; it is never dealt into a rotation for staff to claim slots — the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.</div>
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
         ${BOARDER_UNITS.map(u => `<label style="display:flex;align-items:center;gap:10px;font-size:.95rem;cursor:pointer"><input type="checkbox" data-boarder="${u}" ${isUnitOpenAt(u, now) ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--teal)"> ${escHTML(unitLabel708(u))}</label>`).join('')}
       </div>
@@ -5912,12 +5915,12 @@ let _covDecorSeq = 0; // Build 457
 function _covSetFrom(sch, dt, shift){
   const covered = new Set();
   sch.filter(r => (r.ShiftDate||'').slice(0,10) === dt && r.ShiftType === shift && r.Status !== 'inactive')
-     .forEach(r => { STAFF_UNITS.forEach(u => { if(!covered.has(u) && unitCoveredBy(r, u, dt, shift)) covered.add(u); }); });
+     .forEach(r => { [...STAFF_UNITS, ...BOARDER_UNITS].forEach(u => { if(!covered.has(u) && unitCoveredBy(r, u, dt, shift)) covered.add(u); }); }); // Build 710: boarder areas too
   return covered;
 }
 function _paintCovPills(covered){
   const ug = document.getElementById('unitGrid'); if(!ug) return;
-  ug.querySelectorAll('.unit-btn').forEach(b => b.classList.toggle('cov', covered.has(b.textContent.trim())));
+  ug.querySelectorAll('.unit-btn').forEach(b => b.classList.toggle('cov', covered.has(b.dataset.unit || b.textContent.trim()))); // Build 710: by code (a boarder pill shows its label)
 }
 async function decorateUnitGridCoverage(){
   try {
@@ -5974,6 +5977,14 @@ function buildStaffUnitGrid(){
     else { b.style.opacity = '.45'; b.style.cursor = 'default'; b.title = `${u} isn't being covered today`; b.setAttribute('aria-disabled', 'true'); b.onclick = () => toast(`${u} isn't being covered today`); }
     slot.appendChild(b);
   });
+  // Build 710: a Boarders row — only the OPEN areas, two columns each; no row at all when none is open ("not open often")
+  { const openB = BOARDER_UNITS.filter(u => isUnitOpenAt(u, new Date()));
+    BOARDER_UNITS.forEach(u => { if(!openB.includes(u)) _closed.add(u); });
+    if(openB.length){
+      const br = document.createElement('div'); br.className = 'wing-row';
+      openB.forEach(u => { const b = document.createElement('button'); b.className = 'unit-btn'; b.textContent = unitLabel708(u); b.id = `ub-${u}`; b.dataset.unit = u; b.style.width = '100%'; b.style.gridColumn = 'span 2'; b.onclick = () => pickUnit(u); br.appendChild(b); });
+      (ug.querySelector('.wing-rows') || ug).appendChild(br);
+    } }
   // Re-apply active state if unit already selected
   if(S.unit){
     const btn = document.getElementById(`ub-${S.unit}`);
@@ -5990,8 +6001,8 @@ function refreshStaffUnitGridIfChanged(){
   const ug = document.getElementById('unitGrid');
   if(!ug) return;
   const show3C = is3COpenAt(new Date()) || _3CManuallyAssigned;
-  const want = STAFF_UNITS.filter(u => u === '3C' ? show3C : isUnitOpenAt(u, new Date())).join('|');
-  const have = [...ug.querySelectorAll('.unit-btn')].filter(b => b.getAttribute('aria-disabled') !== 'true').map(b => b.textContent).join('|'); // Build 517: dimmed (closed) pills are on screen too — compare the OPEN set only
+  const want = [...STAFF_UNITS.filter(u => u === '3C' ? show3C : isUnitOpenAt(u, new Date())), ...BOARDER_UNITS.filter(u => isUnitOpenAt(u, new Date()))].join('|'); // Build 710: the open boarder areas are part of the picture
+  const have = [...ug.querySelectorAll('.unit-btn')].filter(b => b.getAttribute('aria-disabled') !== 'true').map(b => b.dataset.unit || b.textContent).join('|'); // Build 517: dimmed (closed) pills are on screen too — compare the OPEN set only
   if(want !== have) buildStaffUnitGrid();
 }
 
@@ -6744,6 +6755,38 @@ function _sgLastClaimable707(rot, shift){
   const nocEnd = sortKey(fromMin(getOverlapRange('Day').min), 'Noc'); // 06:30 — the morning overlap's start
   return [...rot].filter(x => !(shift === 'Day' && toMin(x) >= SLOT_CUTOFF_DAY) && !(shift === 'Noc' && sortKey(x, 'Noc') >= nocEnd))
     .sort((a, b) => sortKey(a, shift) - sortKey(b, shift)).pop() || null;
+}
+// Build 710 (Tomas, Dec 4 7:39 AM, wording his): Sign Up on a boarder area. The banner names who rounds; the slots card lists
+// one block per covering row — the row's window (a partial's own, else the Break Nurse shift 8:30–8:30) — nothing to claim,
+// no identity card. Nobody assigned → the once-rule's muted line.
+function _sgBoarders710(rows, shift){
+  const banner = document.getElementById('coverageBanner'), meta = document.getElementById('slotsMeta'), list = document.getElementById('slotsList');
+  const label = unitLabel708(S.unit);
+  const blocks = (rows || []).filter(s => { try { return JSON.parse(s.Units || '[]').includes(S.unit); } catch(e){ return false; } }).map(s => {
+    const hrs = Number(s.Hours || 0), st = String(s.StartTime || '').replace(/[:.]/g, '').padStart(4, '0');
+    const part = !!s.StartTime && hrs > 0 && hrs < 12;
+    const from = part ? st : (shift === 'Noc' ? '2030' : '0830');
+    const to = part ? addMinHHMM(from, Math.round(hrs * 60)) : (shift === 'Noc' ? '0830' : '2030');
+    return { name: bnVoceraName(s.BreakNurseName), from, to, k: sortKey(from, shift) };
+  }).sort((a, b) => a.k - b.k);
+  if(banner){
+    banner.style.display = 'block';
+    if(blocks.length){
+      banner.style.background = 'var(--teal-lt)'; banner.style.borderColor = 'var(--teal)'; banner.style.color = 'var(--teal-dk)';
+      const names = [...new Set(blocks.map(b => b.name))].join(', ');
+      banner.innerHTML = `&#x2713; <strong>${escHTML(label)} Boarders</strong> — ${escHTML(names)} will round to offer breaks during the time blocks below`;
+    } else {
+      banner.style.background = 'var(--bg-alt,#f5f5f5)'; banner.style.borderColor = 'var(--border)'; banner.style.color = 'var(--muted)';
+      banner.innerHTML = `😒 <strong>${escHTML(label)} ${escHTML(shift)} · Boarders</strong> — no Break Relief`;
+    }
+  }
+  if(meta) meta.textContent = '';
+  if(list){
+    list.innerHTML = blocks.map(b => `<div class="slot-row" data-block="${escHTML(b.from)}" style="grid-template-columns:1fr;cursor:default"><div><span class="slot-name" style="color:var(--text);font-weight:600">${escHTML(b.name)}</span><span class="slot-time" style="margin-left:10px">${fmt12(b.from)} – ${fmt12(b.to)}</span></div></div>`).join('');
+    list.dataset.lastHtml = list.innerHTML;
+  }
+  const sb = document.getElementById('submitBar'); if(sb) sb.style.display = 'none';
+  if(blocks.length) _sgHistOnly705(); else _sgCards697(false);
 }
 function _sgDone700(banner, meta, list, shift, lastSlot){
   if(banner){
@@ -8185,7 +8228,7 @@ function renderCoverageCalendar(){
   const daysInMonth = new Date(y, m+1, 0).getDate();
 
   const title = document.getElementById('calTitle');
-  if(title) title.innerHTML = `${months[m]} ${y}<span class="cal-sub">${escHTML(S.unit)} · ${S.shift}</span>`;
+  if(title) title.innerHTML = `${months[m]} ${y}<span class="cal-sub">${escHTML(unitLabel708(S.unit))} · ${S.shift}</span>`; // Build 710: a boarder area by its label
 
   let html = ['S','M','T','W','T','F','S'].map(d => `<div class="cal-dh">${d}</div>`).join('');
   for(let i = 0; i < startDow; i++) html += `<div class="cal-cell out"></div>`;
@@ -8216,7 +8259,7 @@ function renderCoverageCalendar(){
       // highlighted days speak for themselves; tapping one still shows who.
       cap.textContent = '';
     } else {
-      cap.textContent = `No ${S.unit} · ${S.shift} coverage scheduled this month.`;
+      cap.textContent = `No ${unitLabel708(S.unit)} · ${S.shift} coverage scheduled this month.`;
     }
   }
 }
@@ -8432,6 +8475,12 @@ async function _loadSlotsCore(silent=false, opts={}){
       );
       return !originalActive; // hide supp from display if original BN is back
     });
+    if(isBoarderUnit(S.unit)){ // Build 710: a boarder area — the Break Nurse's block(s), nothing to claim
+      if(_ep317 !== _slotLoadEpoch) return;
+      _sgBoarders710(coveringForDisplay, shift);
+      loader.style.display = 'none';
+      return;
+    }
     // Build N+2 (2026-05-24): detect "absorbed unit" — where all active coverage
     // is supplemental (no main BN active). This means the original BN went
     // unavailable and an absorber picked up specific slots. UI for such units
@@ -13522,7 +13571,20 @@ function _summNoteCoverage(elId, dt, shift, scheds){
     STAFF_UNITS.forEach(u => { try { if(!isUnitOpenAt(u, at)) paused.add(u); } catch(e){} });
     _summCov[elId] = { dt, shift, set, paused };
     _decorateSummFilter();
+    if(elId === 'summList') _summBoardersLine710(dt, shift, scheds); // Build 710
   } catch(e){ /* decoration is a courtesy; never break the board */ }
+}
+// Build 710: "Boarders · 6S: Erik" under the Coverage filter — only the open areas someone is pointed at this shift; nothing otherwise
+function _summBoardersLine710(dt, shift, scheds){
+  const sf = document.getElementById('summFilter'); if(!sf) return;
+  let line = document.getElementById('summBoarders710');
+  const parts = BOARDER_UNITS.filter(u => isUnitOpenForShift(u, dt, shift)).map(u => {
+    const names = [...new Set((scheds || []).filter(r => r.Status !== 'inactive' && unitCoveredBy(r, u, dt, shift)).map(r => bnDisplayName(r.BreakNurseName)))];
+    return names.length ? `${escHTML(unitLabel708(u))}: ${escHTML(names.join(', '))}` : '';
+  }).filter(Boolean);
+  if(!parts.length){ if(line) line.remove(); return; }
+  if(!line){ line = document.createElement('div'); line.id = 'summBoarders710'; line.style.cssText = 'margin:8px 0 2px;font-size:.82rem;color:var(--muted)'; sf.parentNode.insertBefore(line, sf.nextSibling); }
+  line.innerHTML = `<strong style="color:var(--text)">Boarders</strong> · ${parts.join(' · ')}`;
 }
 function _decorateSummFilter(){
   const sf = document.getElementById('summFilter'); if(!sf) return;
@@ -18834,7 +18896,7 @@ function _bpuPill(u, n, kind){ // kind: mine | other | off
   const look = kind === 'mine' ? 'background:var(--teal-lt);border-color:var(--teal);color:var(--teal-dk)'
     : kind === 'other' ? 'background:var(--card);border-color:var(--muted);color:var(--text)'
     : 'background:var(--bg);color:var(--muted);opacity:.45';
-  return `<div style="padding:6px 4px;border-radius:8px;border:1.5px solid var(--border);text-align:center;font-family:'DM Mono',monospace;line-height:1.2;user-select:none;${look}"><div style="font-size:.72rem;font-weight:600">${u}</div><div style="font-size:1rem;font-weight:800">${n === null ? '–' : n}</div></div>`;
+  return `<div style="padding:6px 4px;border-radius:8px;border:1.5px solid var(--border);text-align:center;font-family:'DM Mono',monospace;line-height:1.2;user-select:none;${look}"><div style="font-size:.72rem;font-weight:600">${escHTML(unitLabel708(u))}</div><div style="font-size:1rem;font-weight:800">${n === null ? '–' : n}</div></div>`;
 }
 // Build 548 (Tomas, option B): what a unit counts as — confirmed, not cancelled, plus the gaps credit a flagged run earns
 // (_withGapCredits appends one synthetic copy per credited increment, so a 3-slot run with + gaps counts as 4). This is
@@ -18847,7 +18909,7 @@ function _renderBreaksPerUnit(myStaffBookings, myUnits, allBookings, dt, shift, 
   const wrap = document.getElementById('bnPerUnitWrap'); if(!wrap) return;
   const taken = {}; _bpuCounted(myStaffBookings).forEach(b => { taken[b.Unit] = (taken[b.Unit] || 0) + 1; }); // Build 548: "counts as" — confirmed slots + gaps credit, the Break Tally's number
   const total = Object.values(taken).reduce((a, n) => a + n, 0);
-  const order = [..._WING_ROW_A, ..._WING_ROW_D];
+  const order = [..._WING_ROW_A, ..._WING_ROW_D, ...BOARDER_UNITS]; // Build 710: a boarder area on her row shows its logged breaks
   const mine = _bpuExpand(myUnits);
   const shown = order.filter(u => mine.includes(u)).concat(Object.keys(taken).filter(u => !mine.includes(u))); // her units in house order, then any unit a stamped break put on her log
   const el = document.getElementById('bpuTotal'); if(el) el.textContent = String(total); // Build 547 (Tomas): no "taken" on this card
@@ -19516,8 +19578,8 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             // (BN can't log a break on a closed unit; matches assignment
             // grid Mode 1 behavior). The current rotation unit appears
             // selected by default.
-            const _unitOpts = UNITS.filter(u => isUnitOpenForShiftEffective(u, dt, shift) || u === _myUnit)
-              .map(u => `<option value="${u}"${u === _myUnit ? ' selected' : ''}>${u}</option>`).join('');
+            const _unitOpts = [...UNITS, ...BOARDER_UNITS].filter(u => isUnitOpenForShiftEffective(u, dt, shift) || u === _myUnit) // Build 710: open boarder areas can be logged against
+              .map(u => `<option value="${u}"${u === _myUnit ? ' selected' : ''}>${isBoarderUnit(u) ? `${unitLabel708(u)} · Boarders` : u}</option>`).join('');
 
             // Chip set = all non-hard-blocked slots in this shift minus any
             // already-occupied slot minus the primary slot. Occupied = an existing
