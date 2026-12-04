@@ -1042,6 +1042,7 @@ const STAFF_UNITS = ['3A','4A','5A','6A','7A','3C','4C','6N','7N','8N','8S','9N'
 // a build says so. Wings (Tomas, Dec 4): 6S and 7S are D wing; the ED pods are a wing of their own ('ED') — getUnitWing.
 const BOARDER_UNITS = ['ED100', 'ED200', '6S', '7S'];
 const BOARDER_LABELS = { ED100: 'ED Pod 100', ED200: 'ED Pod 200', '6S': '6S', '7S': '7S' };
+const BOARDERS_NOTE713 = 'Boarders — assign to a Break Nurse through Edits on the Schedule tab; it is never dealt into a rotation for staff to claim slots — the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.'; // Tomas's words (Dec 4); the caption under the chips and the open toast
 function isBoarderUnit(u){ return BOARDER_UNITS.includes(u); }
 function unitLabel708(u){ return BOARDER_LABELS[u] || u; }
 // Build 712: a boarder area opens and closes (a unit pauses and resumes — Build 455's union-contract words stay for the units)
@@ -2538,7 +2539,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-05-712'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-05-713'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4065,7 +4066,7 @@ function refreshUnitStatusGrid(){
       });
       const cap = document.createElement('div'); cap.id = 'usgBoardersCap';
       cap.style.cssText = 'grid-column:1 / -1;font-size:.78rem;color:var(--muted);line-height:1.45;margin-top:2px';
-      cap.innerHTML = '<strong style="color:var(--text)">Boarders</strong> — assign to a Break Nurse through Edits on the Schedule tab; it is never dealt into a rotation for staff to claim slots — the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.';
+      cap.innerHTML = `<strong style="color:var(--text)">Boarders</strong>${escHTML(BOARDERS_NOTE713.slice('Boarders'.length))}`;
       br.appendChild(cap);
       (grid.querySelector('.wing-rows') || grid).appendChild(br); }
   }
@@ -5312,7 +5313,8 @@ async function commitUnitChange(){
       hideBusy();
 
       const when = isNow ? 'now' : _fmtUnitDateTime(pending.effectiveAt);
-      toast(isBoarderUnit(unit) ? `${unitLabel708(unit)} ${isNow ? 'open — point a Break Nurse at it through Edits' : 'opening ' + when}` : `${unit} ${isNow ? 'resumed' : 'resuming ' + when}`); // Build 712
+      if(isBoarderUnit(unit) && isNow) toast(BOARDERS_NOTE713, false, 14000); // Build 713 (Tomas, Dec 4 12:13 PM): the sentence rides the open
+      else toast(isBoarderUnit(unit) ? `${unitLabel708(unit)} opening ${when}` : `${unit} ${isNow ? 'resumed' : 'resuming ' + when}`); // Build 712
     }
 
     refreshUnitStatusGrid();
@@ -5487,7 +5489,7 @@ async function promptReopenCoverage(unit, reopenAt, subContext, schedRowsP = nul
     let cands = rows.map(s => {
       let u = []; try { u = JSON.parse(s.Units || '[]'); } catch(e){}
       return { bnName: s.BreakNurseName, schedId: s.Id, bnUnits: u };
-    }).filter(c => c.bnUnits.some(u => getUnitWing(u) === unitWing))
+    }).filter(c => unitWing === 'ED' || c.bnUnits.some(u => getUnitWing(u) === unitWing)) // Build 713: an ED pod has no wing — anyone on the shift
       .sort((a, b) => a.bnUnits.length - b.bnUnits.length);
     if(_pairOther){ // Build 406: pair half → the other half's holder(s) first
       const holders = cands.filter(c => c.bnUnits.includes(_pairOther));
@@ -5501,7 +5503,7 @@ async function promptReopenCoverage(unit, reopenAt, subContext, schedRowsP = nul
     // invariant). commitUnitChange owns the lifecycle (sole caller).
     const pick = await reopenCoveragePicker(unit, date, shift, cands, subHere);
     if(pick){
-      showBusy(`Assigning ${unit} to ${firstName(pick.bnName)}…`);
+      showBusy(`Assigning ${unitLabel708(unit)} to ${firstName(pick.bnName)}…`);
       const sched = await spGet(LISTS.schedule, `Id eq ${pick.schedId}`).catch(() => []);
       if(sched.length){
         let units = []; try { units = JSON.parse(sched[0].Units || '[]'); } catch(e){}
@@ -5523,7 +5525,7 @@ async function promptReopenCoverage(unit, reopenAt, subContext, schedRowsP = nul
               `Switch back — drop ${_subEntry.substitute}`,
               `Cover both`
             );
-            showBusy(`Assigning ${unit} to ${firstName(pick.bnName)}…`);
+            showBusy(`Assigning ${unitLabel708(unit)} to ${firstName(pick.bnName)}…`);
           }
           if(_dropSub) units = units.filter(u => u !== _subEntry.substitute);
           units.push(unit);
@@ -5553,7 +5555,7 @@ function reopenCoveragePicker(unit, date, shift, candidates, subContext){
 
     const subLine = (subContext && subContext.length)
       ? `<div style="font-size:.82rem;color:var(--muted);margin-bottom:12px">${
-          subContext.map(e => `${escHTML(firstName(e.bn))} is currently covering <strong>${escHTML(e.substitute)}</strong> in ${escHTML(unit)}'s place.`).join('<br>')
+          subContext.map(e => `${escHTML(firstName(e.bn))} is currently covering <strong>${escHTML(e.substitute)}</strong> in ${escHTML(unitLabel708(unit))}'s place.`).join('<br>')
         }</div>`
       : '';
 
@@ -5563,23 +5565,25 @@ function reopenCoveragePicker(unit, date, shift, candidates, subContext){
              <span>${escHTML(firstName(c.bnName))}</span>
              <span style="font-size:.78rem;opacity:.8;font-weight:400">${c.bnUnits.length} unit${c.bnUnits.length !== 1 ? 's' : ''}</span>
            </button>`).join('')
-      : `<div style="font-size:.85rem;color:var(--muted);margin-bottom:12px">No same-wing break nurses on this shift to cover ${unit}.</div>`;
+      : `<div style="font-size:.85rem;color:var(--muted);margin-bottom:12px">No same-wing break nurses on this shift to cover ${escHTML(unitLabel708(unit))}.</div>`;
 
     // Build 184: cross-wing escape hint. The picker only lists same-wing nurses
     // (matching the absorption/transfer wing rule); to use anyone else, leave
     // the unit uncovered and add it manually from that nurse's Edit.
-    const wing = getUnitWing(unit);
-    const wingHint = `<div style="font-size:.78rem;color:var(--muted);margin:2px 0 12px;line-height:1.4">Only Wing-${wing} nurses are shown. To use anyone else, leave ${unit} uncovered and add it from that nurse's Edit.</div>`;
+    const wing = getUnitWing(unit), uL = unitLabel708(unit); // Build 713: labels; an ED pod shows everyone
+    const wingHint = wing === 'ED'
+      ? `<div style="font-size:.78rem;color:var(--muted);margin:2px 0 12px;line-height:1.4">Any Break Nurse on this shift can take an ED pod.</div>`
+      : `<div style="font-size:.78rem;color:var(--muted);margin:2px 0 12px;line-height:1.4">Only Wing-${wing} nurses are shown. To use anyone else, leave ${escHTML(uL)} uncovered and add it from that nurse's Edit.</div>`;
 
     modal.innerHTML = `
       <div style="background:var(--card);border-radius:12px;padding:24px;max-width:420px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
-        <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${unit} resumed mid-shift</div>
+        <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${escHTML(uL)} ${isBoarderUnit(unit) ? 'opened' : 'resumed'} mid-shift</div>
         <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px">${shift} · ${date}</div>
         ${subLine}
-        <div style="font-size:.85rem;margin-bottom:10px">Who covers <strong>${unit}</strong> on this shift?</div>
+        <div style="font-size:.85rem;margin-bottom:10px">Who covers <strong>${escHTML(uL)}</strong> on this shift?</div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px">${bnButtons}</div>
         ${wingHint}
-        <button type="button" class="btn btn-ghost" id="_rcLeave">Leave ${unit} uncovered</button>
+        <button type="button" class="btn btn-ghost" id="_rcLeave">Leave ${escHTML(uL)} uncovered</button>
       </div>`;
     document.body.appendChild(modal);
 
@@ -15460,12 +15464,12 @@ function showAlert(msg){
   });
 }
 
-function toast(msg,err=false){
+function toast(msg,err=false,ms=8000){ // Build 713: an optional hold for a toast that carries a full sentence
   const t=document.getElementById('toast');
   t.textContent=(err?'⚠ ':'')+msg; t.className='toast'+(err?' err':'');
   t.classList.add('show');
   clearTimeout(_toastT);
-  _toastT=setTimeout(()=>t.classList.remove('show'),8000);
+  _toastT=setTimeout(()=>t.classList.remove('show'),ms);
 }
 
 // Wraps an async function call from an HTML onclick attribute. Without this,
