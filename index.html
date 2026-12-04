@@ -1042,7 +1042,6 @@ const STAFF_UNITS = ['3A','4A','5A','6A','7A','3C','4C','6N','7N','8N','8S','9N'
 // a build says so. Wings (Tomas, Dec 4): 6S and 7S are D wing; the ED pods are a wing of their own ('ED') — getUnitWing.
 const BOARDER_UNITS = ['ED100', 'ED200', '6S', '7S'];
 const BOARDER_LABELS = { ED100: 'ED Pod 100', ED200: 'ED Pod 200', '6S': '6S', '7S': '7S' };
-const BOARDERS_NOTE713 = 'Boarders — assign to a Break Nurse through Edits on the Schedule tab; it is never dealt into a rotation for staff to claim slots — the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.'; // Tomas's words (Dec 4); the caption under the chips and the open toast
 function isBoarderUnit(u){ return BOARDER_UNITS.includes(u); }
 function unitLabel708(u){ return BOARDER_LABELS[u] || u; }
 // Build 712: a boarder area opens and closes (a unit pauses and resumes — Build 455's union-contract words stay for the units)
@@ -1402,7 +1401,18 @@ function isUnitOpenAt(unit, datetime){
 }
 
 function isUnitOpenForShift(unit, date, shift){
+  if(isBoarderUnit(unit)) return _boarderOpenForShift714(unit, date, shift); // Build 714
   return isUnitOpenAt(unit, shiftStartDateTime(date, shift));
+}
+// Build 714 (Tomas, Dec 4 1:18 PM: an area opened at 12:40 must count on the running shift — "she needs time to be available to
+// round"): a boarder area carries no staff bookings, so the reason the units are judged at shift START (keep the rotation's
+// attribution stable through a mid-shift pause) does not apply. A boarder area is judged NOW while the shift runs, at the shift's
+// END once it is over (so a mid-shift open still reads open in history), at the START for a future shift.
+function _boarderOpenForShift714(unit, date, shift){
+  const start = shiftStartDateTime(date, shift), now = new Date();
+  if(now < start) return isUnitOpenAt(unit, start);
+  const end = new Date(start.getTime() + 12.5 * 60 * 60 * 1000); // 08:00→20:30 · 20:00→08:30
+  return isUnitOpenAt(unit, now < end ? now : end);
 }
 
 // ── UI display variant: status at the moment the user is viewing ─────
@@ -2539,7 +2549,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-05-713'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-05-714'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4064,10 +4074,6 @@ function refreshUnitStatusGrid(){
         d.onclick = () => openUnitStatusModal(u);
         br.appendChild(d);
       });
-      const cap = document.createElement('div'); cap.id = 'usgBoardersCap';
-      cap.style.cssText = 'grid-column:1 / -1;font-size:.78rem;color:var(--muted);line-height:1.45;margin-top:2px';
-      cap.innerHTML = `<strong style="color:var(--text)">Boarders</strong>${escHTML(BOARDERS_NOTE713.slice('Boarders'.length))}`;
-      br.appendChild(cap);
       (grid.querySelector('.wing-rows') || grid).appendChild(br); }
   }
   // Render any scheduled future status changes
@@ -4412,9 +4418,9 @@ async function recomputeBNWithPastPreserved(bnName, date, shift){
   // Standard recompute (writes new rotation to cache + backend)
   const bnDef = getDefaultTemplate(bnName, shift);
   if(bnDef && bnDef.length > 0){
-    await applyDefaultToShift(bnName, date, shift, bnDef, false, recomputeAsOf).catch(()=>{});
+    await applyDefaultToShift(bnName, date, shift, bnDef, false, recomputeAsOf); // Build 714: a failure reaches the caller (was swallowed)
   } else {
-    await recalculateRotation(bnName, date, shift, recomputeAsOf).catch(()=>{});
+    await recalculateRotation(bnName, date, shift, recomputeAsOf);
   }
 
   if(!isActive || !oldRotation) return;
@@ -4901,17 +4907,21 @@ async function previewAndApplyUnitChange(unit, effectiveAt, targetStatus){
   }
 }
 
+let _ucT0_714 = 0;
+function _uc714(label){ if(_ucT0_714) try { console.info(`[unitChange] ${label} · ${((performance.now() - _ucT0_714) / 1000).toFixed(1)}s`); } catch(e){} } // Build 714: phase timing for a unit change (the 2:03 "Assigning…")
 async function commitUnitChange(){
   const pending = window._pendingUnitChange;
   if(!pending) return;
   const { unit } = pending;
   _closeUnitStatusModal();
-  showBusy(`Applying ${unit} change…`);
+  _ucT0_714 = performance.now(); _uc714(`${unitLabel708(unit)} → ${pending.targetStatus} (${pending.effectiveIso}) · start`);
+  showBusy(`Applying ${unitLabel708(unit)} change…`);
   try {
     // 1. Write schedule entry. Dispatch routes 3C → legacy backend,
     //    other units → unified backend. Await so the write completes
     //    before any subsequent reads or BNState warm-pulls.
     await _writeUnitScheduleEntry(unit, pending.effectiveIso, pending.targetStatus);
+    _uc714('status written');
 
     if(pending.targetStatus === 'closed'){
       if(pending.affectedBookings.length){
@@ -5144,7 +5154,7 @@ async function commitUnitChange(){
         // everyone's real units. Strip the area from the future rows that hold it (bulkSave patches the rows and rebuilds
         // their rotations); nothing else moves.
         showBusy(`Removing ${unitLabel708(unit)} from upcoming assignments…`);
-        try { await _stripBoarderFromFuture712(unit, pending.effectiveAt); }
+        try { const _n = await _stripBoarderFromFuture712(unit, pending.effectiveAt); _uc714(`upcoming rows stripped: ${_n}`); }
         catch(e){ console.warn('[commitUnitChange] boarder strip failed:', e.message); toast(`${unitLabel708(unit)} is closed, but it could not be removed from every upcoming assignment — ${(e && e.message) || 'network error'}. Edit those shifts on the Schedule tab.`, true); }
       } else {
       showBusy('Re-dealing future shifts…');
@@ -5292,7 +5302,9 @@ async function commitUnitChange(){
       // reopens and fills the case where the unit was closed before the shift
       // was dealt (nobody held it → no swap). Scheduled reopens skip this.
       if(isNow){
+        _uc714('live-open picker');
         await promptReopenCoverage(unit, pending.effectiveAt, _reopenSubContext, _schedRows666);
+        _uc714('picker done');
       }
 
       // 2b: re-deal every fully-future shift so the reopened unit is folded
@@ -5313,10 +5325,16 @@ async function commitUnitChange(){
       hideBusy();
 
       const when = isNow ? 'now' : _fmtUnitDateTime(pending.effectiveAt);
-      if(isBoarderUnit(unit) && isNow) toast(BOARDERS_NOTE713, false, 14000); // Build 713 (Tomas, Dec 4 12:13 PM): the sentence rides the open
-      else toast(isBoarderUnit(unit) ? `${unitLabel708(unit)} opening ${when}` : `${unit} ${isNow ? 'resumed' : 'resuming ' + when}`); // Build 712
+      if(isBoarderUnit(unit)){ // Build 714 (Tomas's words, Dec 4 1:07 PM): by what the picker did
+        const _uL = unitLabel708(unit), _picked = window._reopenPicked714 || null, _failed = !!window._reopenFailed714; window._reopenPicked714 = null; window._reopenFailed714 = false;
+        if(_failed){ /* the failure toast stays on screen — a second toast would replace it */ }
+        else if(isNow && _picked) toast(`${_uL} is open — ${firstName(_picked)} will offer breaks during the time blocks as shown on My Shift log.`, false, 12000);
+        else if(isNow) toast(`${_uL} is open. Assign a Break Nurse through Edit on the Schedule tab. It is never dealt into a rotation for staff to claim slots; the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.`, false, 14000);
+        else toast(`${_uL} opening ${when}. Assign a Break Nurse through Edit on the Schedule tab. It is never dealt into a rotation for staff to claim slots; the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.`, false, 14000);
+      } else toast(`${unit} ${isNow ? 'resumed' : 'resuming ' + when}`);
     }
 
+    _uc714('done');
     refreshUnitStatusGrid();
     // Refresh the manual assign grid styling — closed/open state changed,
     // so the .uc button opacities for the currently-selected aDate/aShift
@@ -5529,8 +5547,14 @@ async function promptReopenCoverage(unit, reopenAt, subContext, schedRowsP = nul
           }
           if(_dropSub) units = units.filter(u => u !== _subEntry.substitute);
           units.push(unit);
-          await spPatch(LISTS.schedule, pick.schedId, { Units: JSON.stringify(units) }).catch(() => {});
-          recomputeBNWithPastPreserved(pick.bnName, date, shift).catch(() => {});
+          _uc714(`picker: ${firstName(pick.bnName)} picked, patching the row`);
+          try { await spPatch(LISTS.schedule, pick.schedId, { Units: JSON.stringify(units) }); }
+          catch(e){ _uc714(`row patch FAILED: ${(e && e.message) || e}`); toast(`${unitLabel708(unit)} could not be added to ${firstName(pick.bnName)}'s row (${(e && e.message) || 'network error'}) — add it from the Edit card.`, true); continue; }
+          _uc714('row patched, rebuilding the rotation');
+          // Build 714 (Dec 4, Tinsley + ED Pod 100: the row got the area, the rotation never did — this call was fire-and-forget with
+          // its error swallowed and the backend was stalling): awaited, and a failure is named.
+          try { await recomputeBNWithPastPreserved(pick.bnName, date, shift); _uc714('rotation rebuilt'); window._reopenPicked714 = pick.bnName; }
+          catch(e){ _uc714(`rotation rebuild FAILED: ${(e && e.message) || e}`); window._reopenFailed714 = true; toast(`${unitLabel708(unit)} is on ${firstName(pick.bnName)}'s row, but the rotation wasn't rebuilt (${(e && e.message) || 'network error'}) — ↺ Recalculate rotations (grid footer)`, true, 14000); }
         }
       }
       // Build 230: no per-pick hideBusy — the overlay persists across the
@@ -7419,7 +7443,7 @@ async function applyDefaultToShift(name, date, shift, defaultSlots, force=false,
     // match the (possibly updated) unit set, using the BN's current break
     // times as fixed exclusions. No writes to bookings.
     // Build 104: pass asOf so mid-shift recompute uses effective-now status
-    await recalculateRotation(name, date, shift, asOf, preloads).catch(()=>{}); // Build 258: preloads ride through
+    await recalculateRotation(name, date, shift, asOf, preloads); // Build 258: preloads ride through · Build 714: no swallow
     return;
   }
 
@@ -22124,7 +22148,7 @@ function _wgCellHtml(c, date){
   // Build 528 (Tomas): a unit that isn't being covered on that shift (3C paused, say) — 543 (Tomas): HIDDEN in the
   // cell, not dimmed. The row still stores it (the pair stays ["3C","4C"]), so it reappears the day it's covered.
   let _open = () => true;
-  try { if(date){ const at = shiftStartDateTime(date, c.shift === 'Noc' ? 'Noc' : 'Day'); _open = u => isUnitOpenAt(u, at); } } catch(e){}
+  try { if(date){ const sh = c.shift === 'Noc' ? 'Noc' : 'Day', at = shiftStartDateTime(date, sh); _open = u => isBoarderUnit(u) ? isUnitOpenForShift(u, date, sh) : isUnitOpenAt(u, at); } } catch(e){} // Build 714: a boarder area by the boarder rule
   const shown = units.filter(_open);
   // Build 609 (Tomas): the cell shows the window only — "20:30–04:00 · 7.5h" overran the cell; the duration stays in the chooser
   const head = part ? `<div style="font-size:.7rem;font-weight:700;white-space:nowrap">${_wgCellLabel(c).replace(/^[^\d]*/, '').replace(/\s*·\s*[\d.]+h$/, '')}</div>` : (shown.length ? '' : `<div>${_wgCellLabel(c)}</div>`);
