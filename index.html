@@ -2503,7 +2503,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-04-708'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-04-709'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -5597,7 +5597,7 @@ function promptSubstitutePicker(closingUnit, bnName, date, shift, candidates, su
              ${isSug ? '<span style="font-size:.72rem;font-weight:600;background:var(--teal-dk);color:#fff;padding:2px 8px;border-radius:10px">★ suggested</span>' : ''}
            </button>`;
         }).join('')
-      : `<div style="font-size:.85rem;color:var(--muted);margin-bottom:12px">No open Wing-${wing} units are free for a substitute.</div>`;
+      : (opts.empty !== undefined ? opts.empty : `<div style="font-size:.85rem;color:var(--muted);margin-bottom:12px">No open Wing-${wing} units are free for a substitute.</div>`); // Build 709: opts.empty for the boarder branch
 
     const wingHint = `<div style="font-size:.78rem;color:var(--muted);margin:2px 0 12px;line-height:1.4">${opts.hint || `Only open Wing-${wing} units are shown. To assign a different unit, choose "No substitute" and add it from ${firstName(bnName)}'s Edit.`}</div>`;
 
@@ -5608,7 +5608,7 @@ function promptSubstitutePicker(closingUnit, bnName, date, shift, candidates, su
         <div style="font-size:.85rem;margin-bottom:10px">${opts.question || `What should <strong>${escHTML(firstName(bnName))}</strong> cover instead of <strong>${closingUnit}</strong>?`}</div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px">${unitButtons}</div>
         ${wingHint}
-        <button type="button" class="btn btn-ghost" id="_spNone">No substitute — just drop ${closingUnit}</button>
+        <button type="button" class="btn btn-ghost" id="_spNone">${opts.drop || `No substitute — just drop ${closingUnit}`}</button>
         ${opts.cancel ? '<button type="button" class="btn btn-ghost" id="_spCancel" style="margin-top:8px;color:var(--muted)">Cancel — change nothing</button>' : ''}
       </div>`;
     document.body.appendChild(modal);
@@ -7605,6 +7605,9 @@ function calculateBlockRotation(units, bnBreakSlots, allSlots, dateSeed, shift='
 //            adjudicated Keep (Build 226 / the D1 2026-07-07 lesson) and
 //            must survive every recompute; skipping would silently revert it.
 function constrainedRotation(units, bnBreakSet, shift, dateSeed, opts = {}){
+  // Build 709: boarder areas are never dealt — EVERY rotation build passes through here (recalculateRotation, bulkSaveUnitsAndRotations'
+  // in-memory path that the Unit Swap / pause / Save All use, recalcAll, the grid), so the strip lives at the root, not at a caller.
+  units = (units || []).filter(u => !isBoarderUnit(u));
   let slots = opts.allSlots || getAvailableSlots(shift, opts.date); // Build 673: opts.date = the shift's date
   const hrs = Number(opts.hours || 0);
   if(opts.startTime && hrs > 0 && hrs < 12){
@@ -11510,6 +11513,7 @@ function findSubstituteUnit(bnName, closedUnit, date, shift, allScheds, asOf=nul
     } catch{}
   });
   thisBNExistingUnits.delete(closedUnit); // the closing unit isn't "existing" anymore
+  if(isBoarderUnit(closedUnit)) return null; // Build 709: a boarder area is released, never substituted — a replacement is pointed at it through Edits
 
   const closedWing = getUnitWing(closedUnit);
   const sameWingUnits = closedWing === 'A' ? [...WING_A, '3C', '4C'] : [...WING_D];
@@ -19699,10 +19703,10 @@ async function bnUnitSwap(){
     <div style="font-weight:700;font-size:1rem;margin-bottom:4px">⇄ Unit Swap</div>
     <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px">${shift} · ${dt} · ${escHTML(firstName(BNS.name))}</div>
     <div style="font-size:.85rem;margin-bottom:10px">Which unit can't take coverage for the rest of this shift?</div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">${units.map(u => `<button type="button" class="btn btn-pick" data-pick="${u}" style="width:100%">${u}</button>`).join('')}</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">${units.map(u => `<button type="button" class="btn btn-pick" data-pick="${u}" style="width:100%">${escHTML(unitLabel708(u))}${isBoarderUnit(u) ? ' <span style="font-size:.78rem;color:var(--muted)">· Boarders</span>' : ''}</button>`).join('')}</div>
     <button type="button" class="btn btn-ghost" data-pick="" style="color:var(--muted)">Cancel</button>`);
   if(!pick) return;
-  const unit = pick;
+  const unit = pick, unitL = unitLabel708(unit); // Build 709: the label a nurse reads (ED Pod 100), the code the sheet stores (ED100)
 
   // 2 — her staff breaks already claimed on that unit and still ahead
   const claims = bookings.filter(b => isStaffBooking(b) && String(b.IsCancelled) !== '1' && b.Unit === unit && bnOwns(b, unitSet, BNS.name) && _slotIsAhead((b.SlotDate || '').slice(0, 10), b.SlotTime, shift))
@@ -19716,8 +19720,8 @@ async function bnUnitSwap(){
     // 702 (Tomas, 3:17 AM, three slots all one nurse's: "the name may be the same nurse or not here — let's avoid referencing"): count breaks, not nurses
     const _lbl = (k, n) => k === 0 ? `Cancel ${n === 1 ? 'the break' : `all ${n} breaks`}` : k === n ? `Keep ${n === 1 ? 'the break' : `all ${n} breaks`} — only the open slots move` : `Cancel ${n - k} · keep ${k}`;
     const ans = await _swapModal(`
-      <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${unit} — breaks already signed up</div>
-      <div style="font-size:.85rem;margin-bottom:10px">${claims.length} break${claims.length !== 1 ? 's are' : ' is'} signed up on ${unit} after now. Ticked breaks are still given; unticked ones are cancelled — let whoever signed up know.</div>
+      <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${escHTML(unitL)} — breaks already signed up</div>
+      <div style="font-size:.85rem;margin-bottom:10px">${claims.length} break${claims.length !== 1 ? 's are' : ' is'} signed up on ${escHTML(unitL)} after now. Ticked breaks are still given; unticked ones are cancelled — let whoever signed up know.</div>
       <div style="background:var(--bg);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:.9rem;line-height:1.5">${claims.map(b => `<label style="display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer"><input type="checkbox" data-keep="${escHTML(String(b.Id))}" checked style="width:20px;height:20px;margin:0;accent-color:var(--teal)"><span>${escHTML(bareName(b.NurseName))} — ${fmt12(b.SlotTime)}</span></label>`).join('')}</div>
       <div style="display:flex;gap:14px;margin-bottom:14px;font-size:.82rem"><a href="#" data-keepall="1" style="color:var(--teal-dk)">Keep all</a><a href="#" data-keepall="0" style="color:var(--teal-dk)">Keep none</a></div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
@@ -19747,14 +19751,20 @@ async function bnUnitSwap(){
   const heldByOthers = new Set();
   allScheds.forEach(r => { if(r.BreakNurseName === BNS.name || r.Status === 'inactive' || String(r.IsSupplemental) === '1') return;
     try { JSON.parse(r.Units || '[]').forEach(u => { if(u === 'C_PAIR'){ heldByOthers.add('3C'); heldByOthers.add('4C'); } else heldByOthers.add(u); }); } catch(e){} });
-  let cands = ['3A','4A','5A','6A','7A','3C','4C','6N','7N','8N','8S','9N','9S','10N','10S']
+  const _isB = isBoarderUnit(unit); // Build 709: a boarder area is released, not swapped — no candidates, no suggestion; Edits points someone else at it
+  let cands = _isB ? [] : ['3A','4A','5A','6A','7A','3C','4C','6N','7N','8N','8S','9N','9S','10N','10S']
     .filter(u => u !== unit && getUnitWing(u) === wing && !unitSet.has(u) && !heldByOthers.has(u) && isUnitOpenForShiftEffective(u, dt, shift));
-  if(suggested && suggested !== unit && !unitSet.has(suggested) && !cands.includes(suggested)) cands.push(suggested);
+  if(!_isB && suggested && suggested !== unit && !unitSet.has(suggested) && !cands.includes(suggested)) cands.push(suggested);
   cands.sort((a, b) => ((counts[a] || 0) - (counts[b] || 0)));
-  const choice = await promptSubstitutePicker(unit, BNS.name, dt, shift, cands, suggested, {
-    title: `${unit} can't take coverage`,
-    question: `What will you cover instead of <strong>${unit}</strong> for the rest of this shift? Your other unit${units.length > 2 ? 's stay' : ' stays'} unchanged.`,
-    hint: `Open Wing-${wing} units nobody else holds this shift. "Just drop" leaves you with ${units.filter(u => u !== unit).join(', ') || 'no units'}.`,
+  const _rest = units.filter(u => u !== unit).map(unitLabel708).join(', ') || 'no units';
+  const choice = await promptSubstitutePicker(unit, BNS.name, dt, shift, cands, _isB ? null : suggested, {
+    title: `${unitL} can't take coverage`,
+    question: _isB ? `Release <strong>${escHTML(unitL)}</strong> for the rest of this shift? Your other unit${units.length > 2 ? 's stay' : ' stays'} unchanged.`
+                   : `What will you cover instead of <strong>${unit}</strong> for the rest of this shift? Your other unit${units.length > 2 ? 's stay' : ' stays'} unchanged.`,
+    hint: _isB ? `A boarder area isn't swapped for a unit — releasing it leaves you with ${_rest}; the manager points someone else at it through Edits.`
+               : `Open Wing-${wing} units nobody else holds this shift. "Just drop" leaves you with ${_rest}.`,
+    empty: _isB ? '' : undefined,
+    drop: _isB ? `Release ${unitL} for the rest of this shift` : undefined,
     cancel: true
   });
   if(!choice) return;
@@ -19762,7 +19772,7 @@ async function bnUnitSwap(){
   const newUnits = units.filter(u => u !== unit); if(substitute) newUnits.push(substitute);
 
   // commit — the same writes a pause makes for an in-progress shift, for this one row
-  showBusy(substitute ? `Swapping ${unit} for ${substitute}…` : `Dropping ${unit}…`);
+  showBusy(substitute ? `Swapping ${unitL} for ${substitute}…` : `Dropping ${unitL}…`);
   let cancelled = 0, kept = 0;
   try {
     if(toCancel.length){ // 701: the unticked ones
@@ -19782,7 +19792,7 @@ async function bnUnitSwap(){
   } catch(e){
     hideBusy(); console.warn('[bnUnitSwap]', e); toast(`Swap failed — ${e.message || 'try again'}`, true); return;
   } finally { hideBusy(); }
-  toast(`${unit} → ${substitute || 'dropped'} for the rest of this shift` + (cancelled ? ` · ${cancelled} break${cancelled !== 1 ? 's' : ''} cancelled` : '') + (kept ? ` · ${kept} break${kept !== 1 ? 's' : ''} kept on ${unit}` : ''));
+  toast(`${unitL} → ${substitute || 'dropped'} for the rest of this shift` + (cancelled ? ` · ${cancelled} break${cancelled !== 1 ? 's' : ''} cancelled` : '') + (kept ? ` · ${kept} break${kept !== 1 ? 's' : ''} kept on ${unitL}` : ''));
   try { await loadBNConfirm(true); } catch(e){}
 }
 
