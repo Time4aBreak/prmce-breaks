@@ -1041,14 +1041,18 @@ const STAFF_UNITS = ['3A','4A','5A','6A','7A','3C','4C','6N','7N','8N','8S','9N'
 // to Cover. Kept OUT of UNITS / STAFF_UNITS / the wing lists: Suggest & Review, acuity and the per-unit reports never see them unless
 // a build says so. Wings (Tomas, Dec 4): 6S and 7S are D wing; the ED pods are a wing of their own ('ED') — getUnitWing.
 const BOARDER_UNITS = ['ED100', 'ED200', '6S', '7S'];
-const BOARDER_LABELS = { ED100: 'ED Pod 100', ED200: 'ED Pod 200', '6S': '6S', '7S': '7S' };
+const BOARDER_LABELS = { ED100: 'Pod 100', ED200: 'Pod 200', '6S': '6S', '7S': '7S' }; // Build 722 (Tomas, Dec 5 4:18 AM): "drop the ED from the Pod names"
 function isBoarderUnit(u){ return BOARDER_UNITS.includes(u); }
 function unitLabel708(u){ return BOARDER_LABELS[u] || u; }
 // Build 712: a boarder area opens and closes (a unit pauses and resumes — Build 455's union-contract words stay for the units)
+// Build 721 (Tomas, Dec 5 12:50 AM: "I forgot to remove references to 'close' or 'closed'… it has to be pause or paused" · "i think we
+// used pause and resume" · "let the toast be consistent with pause and resume verbs"): a boarder area pauses and resumes like any
+// unit — the 712 Open/Close pair is gone from every surface. Only the live-state word differs: a pod that is on reads "Open" (a
+// pod with nobody assigned yet is not "Covered").
 function _uVerbs712(unit, targetStatus){
   const b = isBoarderUnit(unit);
-  return targetStatus === 'closed' ? (b ? { cap: 'Close', ing: 'Closing', low: 'close', state: 'Open' } : { cap: 'Pause', ing: 'Pausing', low: 'pause', state: 'Covered' })
-                                   : (b ? { cap: 'Open', ing: 'Opening', low: 'open', state: 'Closed' } : { cap: 'Resume', ing: 'Resuming', low: 'resume', state: 'Paused' });
+  return targetStatus === 'closed' ? { cap: 'Pause', ing: 'Pausing', low: 'pause', state: b ? 'Open' : 'Covered' }
+                                   : { cap: 'Resume', ing: 'Resuming', low: 'resume', state: 'Paused' };
 }
 // Build 712: re-deals rewrite a row's Units from the pool, which never holds a boarder area — carry the row's OPEN boarder areas across
 function _withBoarders712(newUnits, oldUnits, date, shift){
@@ -2549,7 +2553,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-05-719'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-05-722'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4110,7 +4114,7 @@ function refreshUnitStatusGrid(){
     // affected-assignment preview, the substitute picker, the scheduled-changes list). 708's checkbox modal is gone.
     { const br = document.createElement('div'); br.className = 'wing-row';
       BOARDER_UNITS.forEach(u => {
-        const d = document.createElement('div'); d.className = 'uc'; d.textContent = unitLabel708(u); d.id = `usg-${u}`; d.style.gridColumn = 'span 2';
+        const d = document.createElement('div'); d.className = 'uc'; d.textContent = unitLabel708(u); d.id = `usg-${u}`; // Build 722: one cell, like any unit
         if(!isUnitOpenAt(u, now)) d.style.opacity = '0.45';
         d.onclick = () => openUnitStatusModal(u);
         br.appendChild(d);
@@ -4923,15 +4927,17 @@ async function previewAndApplyUnitChange(unit, effectiveAt, targetStatus){
       }
     } else {
       body += isBoarderUnit(unit)
-        ? `<div style="font-size:.85rem;color:var(--muted);margin-bottom:16px">${escHTML(uL)} opens ${effectiveLabel}. Nothing is dealt to it on its own — point a Break Nurse at it through Edits on the Schedule tab.</div>`
+        ? `<div style="font-size:.85rem;color:var(--muted);margin-bottom:16px">${escHTML(uL)} resumes ${effectiveLabel}. Nothing is dealt to it on its own — assign a Break Nurse through Edit on the Schedule tab.</div>` // 721: resumes; Edit (714's words)
         : `<div style="font-size:.85rem;color:var(--muted);margin-bottom:16px">${unit} resumes ${effectiveLabel}. All future shifts will be re-dealt to fold ${unit} back into coverage — break-nurse assignments may change.</div>`; // Build 712
     }
 
     // Build 683 (Tomas, Nov 30 12:08 AM, on the live 682 preview: "might be confusing to say pause now"): a scheduled change's
     // button says what it does — "Schedule the pause" (the schedule modal's own verb), not "Pause 4A now".
-    const _notify683 = (targetStatus === 'closed' && affectedBookings.length) ? ` & notify ${affectedBookings.length} nurse${affectedBookings.length !== 1 ? 's' : ''}` : '';
+    // Build 720 (Tomas, Dec 5 12:42 AM, after "notify 3 nurses" counted one nurse's three bookings): his words, no count —
+    // "Close ED Pod 100 now (please notify nurse/s)" / "Schedule the close (please notify nurse/s)".
+    const _notify683 = (targetStatus === 'closed' && affectedBookings.length) ? ' (please notify nurse/s)' : '';
     const confirmLabel = isNow
-      ? `${_v.cap} ${uL}${_notify683 || ' now'}`
+      ? `${_v.cap} ${uL} now${_notify683}`
       : `Schedule the ${_v.low}${_notify683}`;
     modal.innerHTML = `
       <div style="background:var(--card);border-radius:12px;padding:24px;max-width:440px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
@@ -5197,7 +5203,7 @@ async function commitUnitChange(){
         // their rotations); nothing else moves.
         showBusy(`Removing ${unitLabel708(unit)} from upcoming assignments…`);
         try { const _n = await _stripBoarderFromFuture712(unit, pending.effectiveAt); _uc714(`upcoming rows stripped: ${_n}`); }
-        catch(e){ console.warn('[commitUnitChange] boarder strip failed:', e.message); toast(`${unitLabel708(unit)} is closed, but it could not be removed from every upcoming assignment — ${(e && e.message) || 'network error'}. Edit those shifts on the Schedule tab.`, true); }
+        catch(e){ console.warn('[commitUnitChange] boarder strip failed:', e.message); toast(`${unitLabel708(unit)} is paused, but it could not be removed from every upcoming assignment — ${(e && e.message) || 'network error'}. Edit those shifts on the Schedule tab.`, true); }
       } else {
       showBusy('Re-dealing future shifts…');
       try {
@@ -5241,7 +5247,7 @@ async function commitUnitChange(){
       const stripTail = (pending.suppStrips || []).length
         ? ` · ${pending.suppStrips.length} absorbed coverage ended`
         : '';
-      toast(`${unitLabel708(unit)} ${isBoarderUnit(unit) ? 'closing' : 'pausing'} ${when}${cancelTail}${subTail}${stripTail}`); // Build 712
+      toast(`${unitLabel708(unit)} pausing ${when}${cancelTail}${subTail}${stripTail}`); // Build 712 · 721: one verb for every unit
     } else {
       // Opening — recompute affected rotations in background. Dispatch:
       // 3C uses recompute3CAffectedRotations (covers 3C and C_PAIR BNs);
@@ -5378,9 +5384,9 @@ async function commitUnitChange(){
       if(isBoarderUnit(unit)){ // Build 714 (Tomas's words, Dec 4 1:07 PM): by what the picker did
         const _uL = unitLabel708(unit), _picked = window._reopenPicked714 || null, _failed = !!window._reopenFailed714; window._reopenPicked714 = null; window._reopenFailed714 = false;
         if(_failed){ /* the failure toast stays on screen — a second toast would replace it */ }
-        else if(isNow && _picked) toast(`${_uL} is open — ${firstName(_picked)} will offer breaks during the time blocks as shown on My Shift log.`, false, 12000);
-        else if(isNow) toast(`${_uL} is open. Assign a Break Nurse through Edit on the Schedule tab. It is never dealt into a rotation for staff to claim slots; the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.`, false, 14000);
-        else toast(`${_uL} opening ${when}. Assign a Break Nurse through Edit on the Schedule tab. It is never dealt into a rotation for staff to claim slots; the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.`, false, 14000);
+        else if(isNow && _picked) toast(`${_uL} resumed — ${firstName(_picked)} will offer breaks during the time blocks as shown on My Shift log.`, false, 12000); // 721: resumed
+        else if(isNow) toast(`${_uL} resumed. Assign a Break Nurse through Edit on the Schedule tab. It is never dealt into a rotation for staff to claim slots; the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.`, false, 14000);
+        else toast(`${_uL} resuming ${when}. Assign a Break Nurse through Edit on the Schedule tab. It is never dealt into a rotation for staff to claim slots; the Break Nurse rounds and logs the breaks at the times shown on the My Shift log.`, false, 14000);
       } else toast(`${unit} ${isNow ? 'resumed' : 'resuming ' + when}`);
     }
 
@@ -5658,7 +5664,7 @@ function reopenCoveragePicker(unit, date, shift, candidates, subContext){
 
     modal.innerHTML = `
       <div style="background:var(--card);border-radius:12px;padding:24px;max-width:420px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
-        <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${escHTML(uL)} ${isBoarderUnit(unit) ? 'opened' : 'resumed'} mid-shift</div>
+        <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${escHTML(uL)} resumed mid-shift</div>
         <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px">${shift} · ${date}</div>
         ${subLine}
         <div style="font-size:.85rem;margin-bottom:10px">Who covers <strong>${escHTML(uL)}</strong> on this shift?</div>
@@ -5703,7 +5709,7 @@ function promptSubstitutePicker(closingUnit, bnName, date, shift, candidates, su
 
     modal.innerHTML = `
       <div style="background:var(--card);border-radius:12px;padding:24px;max-width:420px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
-        <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${opts.title || `${escHTML(unitLabel708(closingUnit))} is ${isBoarderUnit(closingUnit) ? 'closing' : 'pausing'}`}</div>
+        <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${opts.title || `${escHTML(unitLabel708(closingUnit))} is pausing`}</div>
         <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px">${shift} · ${date}</div>
         <div style="font-size:.85rem;margin-bottom:10px">${opts.question || `What should <strong>${escHTML(firstName(bnName))}</strong> cover instead of <strong>${escHTML(unitLabel708(closingUnit))}</strong>?`}</div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">${unitButtons}</div>
@@ -6078,7 +6084,7 @@ function buildStaffUnitGrid(){
     BOARDER_UNITS.forEach(u => { if(!openB.includes(u)) _closed.add(u); });
     if(openB.length){
       const br = document.createElement('div'); br.className = 'wing-row';
-      openB.forEach(u => { const b = document.createElement('button'); b.className = 'unit-btn'; b.textContent = unitLabel708(u); b.id = `ub-${u}`; b.dataset.unit = u; b.style.width = '100%'; b.style.gridColumn = 'span 2'; b.onclick = () => pickUnit(u); br.appendChild(b); });
+      openB.forEach(u => { const b = document.createElement('button'); b.className = 'unit-btn'; b.textContent = unitLabel708(u); b.id = `ub-${u}`; b.dataset.unit = u; b.style.width = '100%'; b.onclick = () => pickUnit(u); br.appendChild(b); }); // Build 722 (Tomas: "consistent Unit pills size"): one cell each, like any unit
       (ug.querySelector('.wing-rows') || ug).appendChild(br);
     } }
   // Re-apply active state if unit already selected
@@ -6220,7 +6226,7 @@ function init(){
   });
   // Build 708: the Boarders row — the four overflow areas, two columns each; a closed one refuses like any paused unit
   { const br = document.createElement('div'); br.className = 'wing-row';
-    BOARDER_UNITS.forEach(u => { const d = document.createElement('div'); d.className = 'uc'; d.textContent = unitLabel708(u); d.id = `au-${u}`; d.style.gridColumn = 'span 2'; d.onclick = () => _auToggle708(u, d); br.appendChild(d); });
+    BOARDER_UNITS.forEach(u => { const d = document.createElement('div'); d.className = 'uc'; d.textContent = unitLabel708(u); d.id = `au-${u}`; d.onclick = () => _auToggle708(u, d); br.appendChild(d); }); // Build 722: one cell each
     (ag.querySelector('.wing-rows') || ag).appendChild(br); }
 
   // Summary unit filter
@@ -6861,10 +6867,10 @@ function _sgLastClaimable707(rot, shift){
 // cut from the rotation alone and ran straight through the Break Nurse's own break. Now bnBreaks (the shift's IsBNBreak bookings,
 // already in hand on Sign Up) take that nurse's own break slots out of the run, so a block splits around them: 11:35 PM – 3:15 AM,
 // then 3:45 AM – 8:15 AM. No words — the gap is the break.
-async function _sgBoarders710(rows, dt, shift, bnBreaks){
-  const banner = document.getElementById('coverageBanner'), meta = document.getElementById('slotsMeta'), list = document.getElementById('slotsList');
-  const label = unitLabel708(S.unit);
-  const mine = (rows || []).filter(s => { try { return JSON.parse(s.Units || '[]').includes(S.unit); } catch(e){ return false; } });
+// Build 722: the block computation on its own, so the Coverage tab shows the same blocks Sign Up does. Returns [{name, from, to, k}]
+// in time order for ONE boarder area; warms the covering rows' rotations itself.
+async function _boarderBlocks722(unit, rows, dt, shift, bnBreaks){
+  const mine = (rows || []).filter(s => { try { return JSON.parse(s.Units || '[]').includes(unit); } catch(e){ return false; } });
   try { await syncedLS.warmMany(mine.map(s => rotationKey(s.BreakNurseName, dt, shift))); } catch(e){}
   const blocks = [];
   mine.forEach(s => {
@@ -6873,7 +6879,7 @@ async function _sgBoarders710(rows, dt, shift, bnBreaks){
     const ownBreak = new Set((bnBreaks || []).filter(b => isBNBreak(b) && b.NurseName === s.BreakNurseName && String(b.IsCancelled) !== '1'
       && String(b.SlotDate || '').slice(0, 10) === dt && (!b.ShiftType || b.ShiftType === shift)).map(b => normSlot(b.SlotTime)));
     if(rot && Object.keys(rot).length){
-      const slots = Object.keys(rot).filter(sl => rot[sl] === S.unit && !ownBreak.has(normSlot(sl))).map(normSlot).sort((a, b) => sortKey(a, shift) - sortKey(b, shift));
+      const slots = Object.keys(rot).filter(sl => rot[sl] === unit && !ownBreak.has(normSlot(sl))).map(normSlot).sort((a, b) => sortKey(a, shift) - sortKey(b, shift));
       let run = null;
       slots.forEach(sl => {
         if(run && sortKey(sl, shift) - sortKey(run.last, shift) === SLOT_IV){ run.last = sl; return; }
@@ -6891,6 +6897,12 @@ async function _sgBoarders710(rows, dt, shift, bnBreaks){
   });
   blocks.forEach(b => { b.k = sortKey(b.from, shift); });
   blocks.sort((a, b) => a.k - b.k);
+  return blocks;
+}
+async function _sgBoarders710(rows, dt, shift, bnBreaks){
+  const banner = document.getElementById('coverageBanner'), meta = document.getElementById('slotsMeta'), list = document.getElementById('slotsList');
+  const label = unitLabel708(S.unit);
+  const blocks = await _boarderBlocks722(S.unit, rows, dt, shift, bnBreaks); // Build 722: shared with the Coverage tab
   if(banner){
     banner.style.display = 'block';
     if(blocks.length){
@@ -13706,20 +13718,27 @@ function _summNoteCoverage(elId, dt, shift, scheds){
     STAFF_UNITS.forEach(u => { try { if(!isUnitOpenAt(u, at)) paused.add(u); } catch(e){} });
     _summCov[elId] = { dt, shift, set, paused };
     _decorateSummFilter();
-    if(elId === 'summList') _summBoardersLine710(dt, shift, scheds); // Build 710
   } catch(e){ /* decoration is a courtesy; never break the board */ }
 }
-// Build 710: "Boarders · 6S: Erik" under the Coverage filter — only the open areas someone is pointed at this shift; nothing otherwise
-function _summBoardersLine710(dt, shift, scheds){
+// Build 710: "Boarders · 6S: Erik" under the Coverage filter — only the open areas someone is pointed at this shift; nothing otherwise.
+// Build 722 (Tomas, Dec 5 4:18 AM: "The Coverage tab needs to show the boarders blocks"): one line per open area with the SAME
+// blocks Sign Up shows (the dealt runs, split around the nurse's own breaks) — "Pod 100 — Tinsley 3:15 – 3:35 AM · 3:55 – 5:15 AM".
+async function _summBoardersLine710(dt, shift, scheds, bnBreaks){
   const sf = document.getElementById('summFilter'); if(!sf) return;
   let line = document.getElementById('summBoarders710');
-  const parts = BOARDER_UNITS.filter(u => isUnitOpenForShift(u, dt, shift)).map(u => {
-    const names = [...new Set((scheds || []).filter(r => r.Status !== 'inactive' && unitCoveredBy(r, u, dt, shift)).map(r => bnDisplayName(r.BreakNurseName)))];
-    return names.length ? `${escHTML(unitLabel708(u))}: ${escHTML(names.join(', '))}` : '';
-  }).filter(Boolean);
-  if(!parts.length){ if(line) line.remove(); return; }
+  const rows = (scheds || []).filter(r => r.Status !== 'inactive');
+  const open = BOARDER_UNITS.filter(u => isUnitOpenForShift(u, dt, shift) && rows.some(r => unitCoveredBy(r, u, dt, shift)));
+  if(!open.length){ if(line) line.remove(); return; }
+  const parts = [];
+  for(const u of open){
+    const blocks = await _boarderBlocks722(u, rows, dt, shift, bnBreaks);
+    const byName = new Map(); blocks.forEach(b => { if(!byName.has(b.name)) byName.set(b.name, []); byName.get(b.name).push(`${fmt12(b.from)} – ${fmt12(b.to)}`); });
+    const who = [...byName.entries()].map(([n, bs]) => `${escHTML(n)} ${escHTML(bs.join(' · '))}`).join(' / ');
+    parts.push(`<div style="margin-top:2px"><strong style="color:var(--text)">${escHTML(unitLabel708(u))}</strong> — ${who}</div>`);
+  }
+  if(!document.getElementById('summFilter')) return; // the board moved on while we read rotations
   if(!line){ line = document.createElement('div'); line.id = 'summBoarders710'; line.style.cssText = 'margin:8px 0 2px;font-size:.82rem;color:var(--muted)'; sf.parentNode.insertBefore(line, sf.nextSibling); }
-  line.innerHTML = `<strong style="color:var(--text)">Boarders</strong> · ${parts.join(' · ')}`;
+  line.innerHTML = `<div style="font-weight:700;color:var(--text)">Boarders</div>${parts.join('')}`;
 }
 function _decorateSummFilter(){
   const sf = document.getElementById('summFilter'); if(!sf) return;
@@ -13797,6 +13816,7 @@ async function _loadSummaryInner(mySeq, ctx){
     _summNoteCoverage(el.id, dt, shift, scheds); // Build 579: tint the filter pills for what this board shows
     const bookings = reconcileBookings(bookingsRaw);
     const oppBookings = reconcileBookings(oppBookingsRaw);
+    if(el.id === 'summList') _summBoardersLine710(dt, shift, scheds, bookings).catch(() => {}); // Build 722: the blocks need the shift's BN breaks
 
     // Warm rotation cache for all active BNs so slot-level attribution works
     // Build 255: routed through warmMany — one bulk trip past 5 cold keys.
