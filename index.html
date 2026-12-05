@@ -174,6 +174,11 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 .info-bar{font-size:.75rem;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 
 /* ── Toast ── */
+/* Build 723: the Pacific-time gate — above everything, including toasts (10050) */
+#tzGate723{position:fixed;inset:0;z-index:10060;background:rgba(17,24,39,.72);display:flex;align-items:center;justify-content:center;padding:20px}
+#tzGate723 .card{background:#fff;color:#1a1a2e;border-radius:16px;max-width:440px;width:100%;padding:22px 22px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:.95rem;line-height:1.5}
+#tzGate723 h2{margin:0 0 8px;font-size:1.15rem;line-height:1.3}
+#tzGate723 p{margin:0 0 10px}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(calc(100% + 32px));background:#1a1a2e;color:white;padding:11px 26px;border-radius:99px;font-size:.875rem;font-weight:600;box-shadow:0 4px 24px rgba(0,0,0,.35);transition:transform .3s cubic-bezier(.34,1.56,.64,1);z-index:10050;/* Build 710: above every modal (9990–9999) — a toast raised under the Edit modal was invisible */white-space:normal;max-width:min(92vw,560px);text-align:center;line-height:1.45;pointer-events:none}
 .toast.show{transform:translateX(-50%) translateY(0)}
 .toast.err{background:#1a1a2e}
@@ -2553,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-05-722'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-05-723'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6560,9 +6565,56 @@ function _idleLockArm(){
   }, 15000);
 }
 function _idleLockDisarm(){ if(_idleTimer){ clearInterval(_idleTimer); _idleTimer = null; } }
+// Build 723 (Tomas, Dec 5 5:40 AM, after a phone still on Central time showed a different shift than the floor: "this app will only
+// ever be used in Everett. I don't want users who are in Everett with their device set to another time zone to interfere with the
+// flow" → option 1, title his): the app's clock is the device's clock in hundreds of places, so a device whose wall clock is not
+// Pacific is covered by one card and nothing gets through until it is. The test is the device's current UTC offset against
+// America/Los_Angeles's current offset — a device on any zone whose wall clock equals Everett's at that moment (US/Pacific, PST8PDT)
+// passes; the card names the device's own zone. (The bed's ICU has Vancouver off Everett's clock on the test date — the test is the
+// clock, not the name, which is the point.) Re-checked every minute and on return to the tab; when the clock is right again the
+// page reloads, since everything computed under the wrong clock (shift, date, "now") has to be rebuilt.
+const HOSPITAL_TZ = 'America/Los_Angeles';
+function _zoneOffsetMin723(d, tz){ // minutes east of UTC for the wall clock of tz at instant d
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d);
+  const g = t => Number((parts.find(x => x.type === t) || {}).value);
+  const wallUtc = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second'));
+  return Math.round((wallUtc - d.getTime()) / 60000);
+}
+function _deviceOnPacific723(){
+  try { const d = new Date(); return -d.getTimezoneOffset() === _zoneOffsetMin723(d, HOSPITAL_TZ); }
+  catch(e){ return true; } // a browser without Intl zones cannot be judged — never lock those out
+}
+function _deviceZoneName723(){
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZoneName: 'longGeneric' }).formatToParts(new Date());
+    const n = (parts.find(x => x.type === 'timeZoneName') || {}).value;
+    if(n && !/^GMT/.test(n)) return n;
+  } catch(e){}
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'another time zone'; } catch(e){ return 'another time zone'; }
+}
+let _tzGateShown723 = false;
+function _tzGate723(){
+  const ok = _deviceOnPacific723();
+  const el = document.getElementById('tzGate723');
+  if(ok){
+    if(el){ el.remove(); }
+    if(_tzGateShown723){ _tzGateShown723 = false; location.reload(); }
+    return;
+  }
+  if(el) return;
+  _tzGateShown723 = true;
+  const zone = _deviceZoneName723();
+  const g = document.createElement('div'); g.id = 'tzGate723'; g.setAttribute('role', 'alertdialog'); g.setAttribute('aria-modal', 'true');
+  g.innerHTML = `<div class="card"><h2>Device must be set to Pacific Time</h2>
+    <p>It is set to <strong>${escHTML(zone)}</strong>. Breaks run on Pacific Time, so this device can't be used until its clock matches.</p>
+    <p>On the device: Settings → General → Date &amp; Time → turn on <strong>Set Automatically</strong> (or pick Los Angeles). The app continues on its own once that is done.</p></div>`;
+  g.addEventListener('pointerdown', e => e.stopPropagation(), true);
+  document.body.appendChild(g);
+}
 document.addEventListener('DOMContentLoaded', () => {
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, _idleTouch, { passive: true }));
   _paintRememberRow();
+  _tzGate723(); setInterval(_tzGate723, 60000); document.addEventListener('visibilitychange', () => { if(!document.hidden) _tzGate723(); });
 });
 
 function showSubTab(name, btn){
