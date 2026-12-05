@@ -2549,7 +2549,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-05-717'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-05-719'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -5448,8 +5448,10 @@ async function promptReassignBN(impact, opts = {}){ // Build 717: opts {held: Se
     const ALL_UNITS = UNITS
       .filter(u => u !== closingUnit && !_held.has(u) && isUnitOpenForShiftEffective(u, impact.date, impact.shift))
       .sort((a, b) => (_covOf(a) - _covOf(b)) || a.localeCompare(b));
+    // Build 718 (live, Dec 4 11:30 PM): the "★ suggested" pill wrapped to two lines inside the 80-px grid cell and sat on the next box —
+    // a plain ★ after the code, nothing that can wrap; the title attribute carries the word.
     const unitCheckboxes = ALL_UNITS.map((u, k) =>
-      `<label style="display:flex;align-items:center;gap:6px;font-size:.85rem;margin-bottom:4px"><input type="checkbox" value="${u}"> ${u}${k === 0 && Object.keys(_counts).length ? ' <span style="font-size:.68rem;font-weight:600;background:var(--teal-dk);color:#fff;padding:1px 6px;border-radius:10px">★ suggested</span>' : ''}</label>`
+      `<label style="display:flex;align-items:center;gap:6px;font-size:.85rem;margin-bottom:4px;white-space:nowrap"${k === 0 && Object.keys(_counts).length ? ' title="suggested"' : ''}><input type="checkbox" value="${u}"> ${u}${k === 0 && Object.keys(_counts).length ? ' <span style="color:var(--teal-dk);font-weight:700" aria-label="suggested">★</span>' : ''}</label>`
     ).join('');
 
     modal.innerHTML = `
@@ -6855,7 +6857,11 @@ function _sgLastClaimable707(rot, shift){
 // Build 711 (Tomas, 8:11 AM: "just the times that are not in 7A's normal dealing should show as blocks"): a block is a RUN of
 // consecutive rotation slots dealt to the boarder area (the same deal 7A gets its slots from), ending one interval after its last
 // slot; a nurse whose rotation has not been dealt yet shows the row's window instead. Elapsed blocks fade like elapsed slots.
-async function _sgBoarders710(rows, dt, shift){
+// Build 719 (Tomas, Dec 4 11:26 PM: "what happens to the blocks on Sign Up if Erik has own breaks"): nothing did — the blocks were
+// cut from the rotation alone and ran straight through the Break Nurse's own break. Now bnBreaks (the shift's IsBNBreak bookings,
+// already in hand on Sign Up) take that nurse's own break slots out of the run, so a block splits around them: 11:35 PM – 3:15 AM,
+// then 3:45 AM – 8:15 AM. No words — the gap is the break.
+async function _sgBoarders710(rows, dt, shift, bnBreaks){
   const banner = document.getElementById('coverageBanner'), meta = document.getElementById('slotsMeta'), list = document.getElementById('slotsList');
   const label = unitLabel708(S.unit);
   const mine = (rows || []).filter(s => { try { return JSON.parse(s.Units || '[]').includes(S.unit); } catch(e){ return false; } });
@@ -6864,8 +6870,10 @@ async function _sgBoarders710(rows, dt, shift){
   mine.forEach(s => {
     const name = bnVoceraName(s.BreakNurseName);
     const rot = loadRotation(s.BreakNurseName, dt, shift);
+    const ownBreak = new Set((bnBreaks || []).filter(b => isBNBreak(b) && b.NurseName === s.BreakNurseName && String(b.IsCancelled) !== '1'
+      && String(b.SlotDate || '').slice(0, 10) === dt && (!b.ShiftType || b.ShiftType === shift)).map(b => normSlot(b.SlotTime)));
     if(rot && Object.keys(rot).length){
-      const slots = Object.keys(rot).filter(sl => rot[sl] === S.unit).map(normSlot).sort((a, b) => sortKey(a, shift) - sortKey(b, shift));
+      const slots = Object.keys(rot).filter(sl => rot[sl] === S.unit && !ownBreak.has(normSlot(sl))).map(normSlot).sort((a, b) => sortKey(a, shift) - sortKey(b, shift));
       let run = null;
       slots.forEach(sl => {
         if(run && sortKey(sl, shift) - sortKey(run.last, shift) === SLOT_IV){ run.last = sl; return; }
@@ -8605,7 +8613,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     });
     if(isBoarderUnit(S.unit)){ // Build 710: a boarder area — the Break Nurse's block(s), nothing to claim
       if(_ep317 !== _slotLoadEpoch) return;
-      await _sgBoarders710(coveringForDisplay, dt, shift);
+      await _sgBoarders710(coveringForDisplay, dt, shift, allBNBreaks); // Build 719: the nurses' own breaks split the blocks
       if(_ep317 !== _slotLoadEpoch) return;
       loader.style.display = 'none';
       return;
