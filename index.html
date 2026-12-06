@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-05-725'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-06-726'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -8252,7 +8252,7 @@ async function redealFutureShifts(fromTime, opts = {}){
   // Build 644: the read starts at the coverage-counts cutoff (90 days back) and primes BOTH shifts' counts — the deal loop
   // used to read the same window again, once per shift type, inside "Re-dealing k of N" (~5 s on live). Same payload the
   // counts read already fetched; one execution instead of three.
-  const floorDate = new Date(fromTime - 86400000).toISOString().slice(0, 10);
+  const floorDate = localDate(new Date(fromTime - 86400000)); // Build 726 (review row): the local date, not the UTC one — after 4 PM PST toISOString is already tomorrow
   const _cut644 = coverageCountsCutoff();
   const _rows644 = await spGet(LISTS.schedule, `ShiftDate ge '${_cut644 < floorDate ? _cut644 : floorDate}'`);
   primeCoverageCounts(_rows644);
@@ -21023,10 +21023,16 @@ function rptBreakRNStatsXLSX(){
   const widths = []; for(let c = 0; c <= tot24; c++) widths[c] = 4.6;
   widths[0] = 9.5; widths[1] = 10; widths[totDay - 1] = 9; widths[nocD] = 9.5; widths[nocD + 1] = 10; widths[totNoc - 1] = 10; widths[tot24 - 1] = 10.5; widths[totDay] = 5.5; widths[totNoc] = 5.5; widths[tot24] = 5.5;
   const blob = _xlsxBlob('Break RN Stats', cells, widths, { x: 2, y: 2 }, 80);
+  // Build 726 (the Nov 20 review's iPhone row): the object URL used to be revoked on the same tick as the click — Safari on iOS
+  // starts the download after the tick, so the file could come down empty or not at all. The anchor goes into the document
+  // (Safari honours `download` only there), and the URL lives a minute before it is revoked.
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  const _url = URL.createObjectURL(blob);
+  a.href = _url;
   a.download = 'Break_RN_Stats_' + T.dates[0] + '_' + T.dates[T.dates.length - 1] + '.xlsx';
-  a.click(); URL.revokeObjectURL(a.href);
+  a.style.display = 'none'; document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { try { URL.revokeObjectURL(_url); } catch(e){} a.remove(); }, 60000);
 }
 
 // ═══ Build 593: Breaks by Hour — a heat map of taken and not-taken breaks per hour of each shift ═══════════════════
@@ -21207,7 +21213,7 @@ function unitsPerNurse(shift, nurseCount){
 // ── All-time coverage counts ──────────────────────────
 let _coverageCountsCache = {};
 let _coverageCountsInflight = null; // Build 644: concurrent first callers share one read
-function coverageCountsCutoff(){ const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 90); return cutoff.toISOString().slice(0,10); }
+function coverageCountsCutoff(){ const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 90); return localDate(cutoff); } // Build 726: local date (the other toISOString date sites are noon-anchored and safe)
 // Build 644: counts for ONE shift from schedule rows already in hand (the 90-day window, any shift type — filtered here).
 function _coverageCountsFrom(scheds, shift){
   const counts = {};
