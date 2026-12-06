@@ -2660,7 +2660,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-06-734'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-06-735'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6345,6 +6345,9 @@ function init(){
   const allWrap = document.createElement('div'); allWrap.style.marginBottom = '6px'; allWrap.appendChild(pill('All Units','All',true)); sf.appendChild(allWrap);
   const rows = document.createElement('div'); rows.innerHTML = _wingRowsHtml(u => `<div data-slot="${u}"></div>`); sf.appendChild(rows);
   [..._WING_ROW_A, ..._WING_ROW_D].forEach(u => { const cell = rows.querySelector(`[data-slot="${u}"]`); const p = pill(u, u, false); p.style.textAlign = 'center'; if(cell) cell.replaceWith(p); else rows.appendChild(p); });
+  { const br = document.createElement('div'); br.className = 'wing-row'; br.style.cssText = 'margin-top:8px;grid-template-columns:repeat(4,minmax(0,1fr))'; // Build 735: the Boarders row — four across so "Pod 100" never wraps; the pills carry the same tinted = covered language
+    BOARDER_UNITS.forEach(u => { const p = pill(unitLabel708(u), u, false); p.style.textAlign = 'center'; p.style.whiteSpace = 'nowrap'; br.appendChild(p); });
+    (rows.querySelector('.wing-rows') || rows).appendChild(br); }
 
   // Shift detection
   S.shift = detectShift();
@@ -13876,9 +13879,10 @@ const _summCov = {};
 function _summNoteCoverage(elId, dt, shift, scheds){
   try {
     const set = new Set();
-    (scheds || []).filter(r => r.Status !== 'inactive').forEach(r => { STAFF_UNITS.forEach(u => { if(!set.has(u) && unitCoveredBy(r, u, dt, shift)) set.add(u); }); });
+    (scheds || []).filter(r => r.Status !== 'inactive').forEach(r => { [...STAFF_UNITS, ...BOARDER_UNITS].forEach(u => { if(!set.has(u) && unitCoveredBy(r, u, dt, shift)) set.add(u); }); }); // 735: boarder areas too
     const paused = new Set(); const at = shiftStartDateTime(dt, shift);
     STAFF_UNITS.forEach(u => { try { if(!isUnitOpenAt(u, at)) paused.add(u); } catch(e){} });
+    BOARDER_UNITS.forEach(u => { try { if(!isUnitOpenForShift(u, dt, shift)) paused.add(u); } catch(e){} }); // 735: by the boarder rule (714)
     _summCov[elId] = { dt, shift, set, paused };
     _decorateSummFilter();
   } catch(e){ /* decoration is a courtesy; never break the board */ }
@@ -13886,12 +13890,14 @@ function _summNoteCoverage(elId, dt, shift, scheds){
 // Build 710: "Boarders · 6S: Erik" under the Coverage filter — only the open areas someone is pointed at this shift; nothing otherwise.
 // Build 722 (Tomas, Dec 5 4:18 AM: "The Coverage tab needs to show the boarders blocks"): one line per open area with the SAME
 // blocks Sign Up shows (the dealt runs, split around the nurse's own breaks) — "Pod 100 — Tinsley 3:15 – 3:35 AM · 3:55 – 5:15 AM".
-async function _summBoardersLine710(dt, shift, scheds, bnBreaks){
-  const sf = document.getElementById('summFilter'); if(!sf) return;
-  let line = document.getElementById('summBoarders710');
+// Build 735 (Tomas's screenshot, Dec 6 4:33 AM — the line sat INSIDE the Filter by Unit card): the Boarders blocks are part of the
+// BOARD now, rendered with it (both live boards and Look Back), under the stats line. unit = 'All' → every open, covered area;
+// a boarder unit → that area alone; a floor unit → nothing. The blocks are Sign Up's (the dealt runs, split around the nurse's own breaks).
+async function _summBoardersHtml735(dt, shift, scheds, bnBreaks, unit){
   const rows = (scheds || []).filter(r => r.Status !== 'inactive');
-  const open = BOARDER_UNITS.filter(u => isUnitOpenForShift(u, dt, shift) && rows.some(r => unitCoveredBy(r, u, dt, shift)));
-  if(!open.length){ if(line) line.remove(); return; }
+  const want = unit === 'All' ? BOARDER_UNITS : (isBoarderUnit(unit) ? [unit] : []);
+  const open = want.filter(u => isUnitOpenForShift(u, dt, shift) && rows.some(r => unitCoveredBy(r, u, dt, shift)));
+  if(!open.length) return '';
   const parts = [];
   for(const u of open){
     const blocks = await _boarderBlocks722(u, rows, dt, shift, bnBreaks);
@@ -13899,9 +13905,7 @@ async function _summBoardersLine710(dt, shift, scheds, bnBreaks){
     const who = [...byName.entries()].map(([n, bs]) => `${escHTML(n)} ${escHTML(bs.join(' · '))}`).join(' / ');
     parts.push(`<div style="margin-top:2px"><strong style="color:var(--text)">${escHTML(unitLabel708(u))}</strong> — ${who}</div>`);
   }
-  if(!document.getElementById('summFilter')) return; // the board moved on while we read rotations
-  if(!line){ line = document.createElement('div'); line.id = 'summBoarders710'; line.style.cssText = 'margin:8px 0 2px;font-size:.82rem;color:var(--muted)'; sf.parentNode.insertBefore(line, sf.nextSibling); }
-  line.innerHTML = `<div style="font-weight:700;color:var(--text)">Boarders</div>${parts.join('')}`;
+  return `<div class="summ-boarders" style="margin:8px 0 10px;font-size:.82rem;color:var(--muted)"><div style="font-weight:700;color:var(--text)">Boarders</div>${parts.join('')}</div>`;
 }
 function _decorateSummFilter(){
   const sf = document.getElementById('summFilter'); if(!sf) return;
@@ -13909,12 +13913,12 @@ function _decorateSummFilter(){
   const parts = [_summCov.summList, two ? _summCov.summList2 : null].filter(Boolean); if(!parts.length) return;
   const covered = new Set(), paused = new Set();
   parts.forEach(p => p.set.forEach(u => covered.add(u)));
-  STAFF_UNITS.forEach(u => { if(parts.every(p => p.paused.has(u))) paused.add(u); });
+  [...STAFF_UNITS, ...BOARDER_UNITS].forEach(u => { if(parts.every(p => p.paused.has(u))) paused.add(u); }); // 735
   const noc = parts[0].shift === 'Noc';
   sf.style.setProperty('--cov', noc ? '#3b6cb7' : '#d97706'); sf.style.setProperty('--cov-lt', noc ? '#eaf0fb' : '#fef3e2');
-  sf.querySelectorAll('.pill').forEach(p => { const u = p.textContent.trim(); if(u === 'All Units') return;
+  sf.querySelectorAll('.pill').forEach(p => { const u = p.id.replace(/^fp-/, ''); if(u === 'All') return; // 735: by key, not label (Pod 100 ≠ ED100)
     p.classList.toggle('cov', covered.has(u)); p.classList.toggle('paused', paused.has(u));
-    p.title = paused.has(u) ? `${u} isn't being covered ${parts[0].dt === staffShiftDate(parts[0].shift) ? 'today' : 'that day'}` : (covered.has(u) ? `${u} has a Break Nurse` : ''); });
+    p.title = paused.has(u) ? `${unitLabel708(u)} isn't being covered ${parts[0].dt === staffShiftDate(parts[0].shift) ? 'today' : 'that day'}` : (covered.has(u) ? `${unitLabel708(u)} has a Break Nurse` : ''); });
 }
 async function _loadSummaryInner(mySeq, ctx){
   // Superseded by a newer call queued behind us — skip without touching DOM.
@@ -13943,8 +13947,9 @@ async function _loadSummaryInner(mySeq, ctx){
   const _unlock = () => _lockEls.forEach(x => { x.style.pointerEvents = ''; x.style.opacity = ''; });
 
   try{
+    const _bu = isBoarderUnit(unit); // Build 735: a boarder filter reads the whole shift — the area's blocks need every BN break, and it has no staff rows
     let filter=`SlotDate ge '${dt}' and SlotDate le '${dt}T23' and ShiftType eq '${shift}'`;
-    if(unit!=='All'){
+    if(unit!=='All' && !_bu){
       if(unit==='C_PAIR') filter+=` and (Unit eq '3C' or Unit eq '4C')`;
       else filter+=` and Unit eq '${esc(unit)}'`;
     }
@@ -13955,7 +13960,7 @@ async function _loadSummaryInner(mySeq, ctx){
       ? (()=>{ const d=new Date(dt+'T12:00:00'); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); })()
       : dt;
     let oppFilter = `SlotDate ge '${oppDt}' and SlotDate le '${oppDt}T23' and ShiftType eq '${oppShift}'`;
-    if(unit!=='All'){
+    if(unit!=='All' && !_bu){
       if(unit==='C_PAIR') oppFilter+=` and (Unit eq '3C' or Unit eq '4C')`;
       else oppFilter += ` and Unit eq '${esc(unit)}'`;
     }
@@ -13979,7 +13984,8 @@ async function _loadSummaryInner(mySeq, ctx){
     _summNoteCoverage(el.id, dt, shift, scheds); // Build 579: tint the filter pills for what this board shows
     const bookings = reconcileBookings(bookingsRaw);
     const oppBookings = reconcileBookings(oppBookingsRaw);
-    if(el.id === 'summList') _summBoardersLine710(dt, shift, scheds, bookings).catch(() => {}); // Build 722: the blocks need the shift's BN breaks
+    let _boardersHtml = ''; try { _boardersHtml = await _summBoardersHtml735(dt, shift, scheds, bookings, unit); } catch(e){} // Build 735 (was 722's line under the filter)
+    if(mySeq !== _summaryRenderSeq) return;
 
     // Warm rotation cache for all active BNs so slot-level attribution works
     // Build 255: routed through warmMany — one bulk trip past 5 cold keys.
@@ -14121,11 +14127,13 @@ async function _loadSummaryInner(mySeq, ctx){
       return bn === bnFilter;
     });
 
-    const staffBookings = filteredBookings.filter(b => isStaffBooking(b));
+    const _buRows = _bu ? scheds.filter(r => r.Status !== 'inactive' && unitCoveredBy(r, unit, dt, shift)).map(r => r.BreakNurseName) : null; // 735: the area's nurse(s)
+    const staffBookings = _bu ? [] : filteredBookings.filter(b => isStaffBooking(b));
     // Deduplicate BN breaks by NurseName+SlotTime — stored once per unit but should display once
     const bnBreakSeen = new Set();
     const bnOwnBreaks = filteredBookings.filter(b => {
       if(isStaffBooking(b)) return false;
+      if(_buRows && !_buRows.includes(b.NurseName)) return false; // 735: a boarder filter shows the covering nurse's own breaks only
       const key = `${b.NurseName}|${b.SlotTime}`;
       if(bnBreakSeen.has(key)) return false;
       bnBreakSeen.add(key);
@@ -14138,14 +14146,16 @@ async function _loadSummaryInner(mySeq, ctx){
       .map(s => s.BreakNurseName));
 
     if(!staffBookings.length && !bnOwnBreaks.length){
-      el.innerHTML=`<div class="empty">No breaks signed up yet for ${shift} shift on ${dt}${unit!=='All'?' · '+(unit==='C_PAIR'?'3C/4C':unit):''}${bnFilter!=='All'?' · '+bnFilter:''}.</div>`;
+      const _empty = _bu ? (_boardersHtml ? '' : `<div class="empty">No Break Nurse on ${unitLabel708(unit)} for ${shift} shift on ${dt}.</div>`)
+        : `<div class="empty">No breaks signed up yet for ${shift} shift on ${dt}${unit!=='All'?' · '+(unit==='C_PAIR'?'3C/4C':unit):''}${bnFilter!=='All'?' · '+bnFilter:''}.</div>`;
+      el.innerHTML = _heading + _boardersHtml + _empty; // Build 735
       return;
     }
 
     staffBookings.sort((a,b)=>sortKey(a.SlotTime,shift)-sortKey(b.SlotTime,shift));
     bnOwnBreaks.sort((a,b)=>sortKey(a.SlotTime,shift)-sortKey(b.SlotTime,shift));
 
-    let html=`<div class="info-bar"><span>${staffBookings.length} staff break${staffBookings.length!==1?'s':''} &nbsp;·&nbsp; ${bnOwnBreaks.length} BN break${bnOwnBreaks.length!==1?'s':''} blocked</span></div>`;
+    let html=`<div class="info-bar"><span>${staffBookings.length} staff break${staffBookings.length!==1?'s':''} &nbsp;·&nbsp; ${bnOwnBreaks.length} BN break${bnOwnBreaks.length!==1?'s':''} blocked</span></div>` + _boardersHtml; // Build 735
 
     // Combine staff bookings and BN own breaks into one chronological list.
     // Each row keeps its visual treatment: white background + BN attribution
