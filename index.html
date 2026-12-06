@@ -2558,7 +2558,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-05-724'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-05-725'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6617,7 +6617,10 @@ document.addEventListener('DOMContentLoaded', () => {
   _tzGate723(); setInterval(_tzGate723, 60000); document.addEventListener('visibilitychange', () => { if(!document.hidden) _tzGate723(); });
 });
 
-function showSubTab(name, btn){
+// Build 725 (Tomas, Dec 5 11:56 PM, the Nov 20 review's "native dialogs" row): the five remaining browser confirm() calls are the
+// app's own modal (customConfirm) — a kiosk browser can suppress native dialogs, and they look foreign on a tablet. The two tab
+// switchers become async; nothing awaits them, and with no staged changes they run to the end synchronously as before.
+async function showSubTab(name, btn){
   // Warn if leaving a sub-tab with staged Productivity Log changes.
   // The My Shift tab hosts the Productivity Log, so the risk is navigating
   // away from 'bn' with unsaved changes.
@@ -6625,7 +6628,7 @@ function showSubTab(name, btn){
     const activeSub = document.querySelector('.subtab.active');
     const isLeavingBN = activeSub && activeSub.id === 'subtab-bn' && name !== 'bn';
     if(isLeavingBN){
-      if(!confirm(`You have ${_prodLogStaged.size} unsaved Productivity Log change${_prodLogStaged.size!==1?'s':''}. Leaving this tab will discard those changes. Continue?`)){
+      if(!(await customConfirm(`You have ${_prodLogStaged.size} unsaved Productivity Log change${_prodLogStaged.size!==1?'s':''}. Leaving this tab will discard those changes.`, 'Discard changes', 'Stay'))){
         return;
       }
       _prodLogStaged.clear();
@@ -6751,13 +6754,13 @@ function showSubTab(name, btn){
   }
 }
 
-function showTab(name, btn){
+async function showTab(name, btn){ // Build 725: async for the in-app confirm (see showSubTab)
   // Warn if leaving the Portal tab with staged Productivity Log changes.
   if(typeof _prodLogStaged !== 'undefined' && _prodLogStaged.size > 0){
     const currentTab = document.querySelector('.tab.active');
     const isLeavingPortal = currentTab && currentTab.id === 'tab-portal' && name !== 'portal';
     if(isLeavingPortal){
-      if(!confirm(`You have ${_prodLogStaged.size} unsaved Productivity Log change${_prodLogStaged.size!==1?'s':''}. Leaving this tab will discard those changes. Continue?`)){
+      if(!(await customConfirm(`You have ${_prodLogStaged.size} unsaved Productivity Log change${_prodLogStaged.size!==1?'s':''}. Leaving this tab will discard those changes.`, 'Discard changes', 'Stay'))){
         return;
       }
       _prodLogStaged.clear();
@@ -16798,7 +16801,7 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
   const _keptSame = _impEntryUnchanged; // Build 571: hoisted — the cards, the chips and the reconcile dialog ask the same question
   const _n389 = _currentImportEntries.filter((e, i) => !e.isDiscarded && (importUnitSel[i] || []).length > 0 && !_keptSame(e, i)).length;
   // Build 491: the dialog is reached only AFTER this confirm was answered once — don't ask the same question twice
-  if(_n389 && fromGate !== true && !confirm(`Save ${_n389} staged assignment${_n389 === 1 ? '' : 's'} to the live schedule?`)) return;
+  if(_n389 && fromGate !== true && !(await customConfirm(`Save ${_n389} staged assignment${_n389 === 1 ? '' : 's'} to the live schedule?`, 'Save', 'Go back'))) return; // Build 725: in-app confirm
   const btns = document.querySelectorAll('.accept-all-btn');
   const status = document.getElementById('acceptAllStatus');
   // Helper: update phase indicator. Status div is positioned below the import
@@ -16915,7 +16918,7 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
     const _del = (window._wgDeleteIds || []).slice(), _delRows = (window._wgDeleteRows || []).filter(r => _del.includes(r.Id));
     if(_del.length && _delRows.length === _del.length && !_winSkips.length && entriesToProcess.every(e => e._keep || e.isDiscarded)){ // Build 519: kept entries may sit in the batch; 616: not with a window skip to explain
       const n = _del.length, what = `${n} saved shift${n === 1 ? '' : 's'}`;
-      if(!confirm(`Remove ${what} from the live schedule? ${keptN ? `The ${keptN} unchanged shift${keptN === 1 ? '' : 's'} stay${keptN === 1 ? 's' : ''} as saved. ` : ''}Nothing else will be saved.`)){ btns.forEach(b => { b.disabled = false; b.textContent = '✅ SAVE ALL'; }); setImportActionsActive(true); return; } // Build 541
+      if(!(await customConfirm(`Remove ${what} from the live schedule? ${keptN ? `The ${keptN} unchanged shift${keptN === 1 ? '' : 's'} stay${keptN === 1 ? 's' : ''} as saved. ` : ''}Nothing else will be saved.`, 'Remove', 'Go back'))){ btns.forEach(b => { b.disabled = false; b.textContent = '✅ SAVE ALL'; }); setImportActionsActive(true); return; } // Build 541
       showBusy(`Removing ${what}…`);
       try {
         await gasCallPost({ action: 'batchDelete', sheet: LISTS.schedule, ids: encodeURIComponent(JSON.stringify(_del)) });
@@ -22235,7 +22238,7 @@ function wgShiftWeek(n){ if(!_wgWeek) return; wgSetWeek(_wgAddDays(_wgWeek, 7 * 
 async function wgClearWeek(){ // Build 501: one behaviour — drop the unsaved changes and show the week as it is on the sheet
   if(_wgBaseState !== 'ok'){ wgSetWeek(_wgWeek); return; }
   const n = Object.keys(_wgEdits).length; if(!n) return;
-  if(!confirm(`Discard ${n} unsaved change${n === 1 ? '' : 's'} and show this week as it is on the schedule?`)) return;
+  if(!(await customConfirm(`Discard ${n} unsaved change${n === 1 ? '' : 's'} and show this week as it is on the schedule?`, 'Discard', 'Keep editing'))) return; // Build 725: in-app confirm
   _wgEdits = {}; _wgSaveDraft();
   // Build 627 (Tomas, 2:40 AM: "no progress or tap guard after Discard unsaved"): the drafts vanish NOW from the last
   // good read (592's quiet re-read used to leave them on screen until the sheet answered, with every cell tappable),
