@@ -783,7 +783,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
             <label>Break nurses this shift</label>
             <input type="number" id="aExpectedBNs" min="1" max="6" inputmode="numeric"
               style="width:64px;padding:8px 4px;border:1px solid var(--border);border-radius:8px;text-align:center;font-size:.9rem"
-              onchange="_aExpectedChanged(this.value)"/>
+              oninput="_aUnitsLine731()" onchange="_aExpectedChanged(this.value)"/>
           </div>
         </div>
         <div class="row" style="margin-bottom:12px;display:flex;gap:12px 18px;flex-wrap:wrap;align-items:flex-end">
@@ -820,6 +820,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
             </div>
           </div>
           <div id="aUnits"></div>
+          <div id="aUnitsLine731" style="font-size:.8rem;color:var(--muted);margin-top:7px;min-height:1.2em;line-height:1.4"></div><!-- Build 731: live count · wing · Settings reference -->
         </div>
 
         <div id="editModeBar" style="display:none;background:#fff8eb;border:1.5px solid #f3d68a;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:.82rem;color:#a06a00;line-height:1.5">
@@ -1586,7 +1587,7 @@ function _wingRowsHtml(chip){
 function initAcuityCard(){
   const body = document.getElementById('acuityBody'); if(!body) return;
   const c = _acuityCfg();
-  const chip = u => `<div class="uc${c.high.includes(u) ? ' on' : ''}" data-u="${u}" onclick="this.classList.toggle('on')" title="${c.high.includes(u) ? 'High — tap to make Standard' : 'tap to mark High'}">${u}</div>`;
+  const chip = u => `<div class="uc${c.high.includes(u) ? ' on' : ''}" data-u="${u}" onclick="this.classList.toggle('on');_acuityEffect730()" title="${c.high.includes(u) ? 'High — tap to make Standard' : 'tap to mark High'}">${u}</div>`;
   const tog = sh => `<span class="toggle" style="font-size:.8rem"><span class="toggle-opt${c.cap[sh] ? ' active' : ''}" data-cap="${sh}" data-on="1" onclick="_acuitySetCap('${sh}',true)">On</span><span class="toggle-opt${c.cap[sh] ? '' : ' active'}" data-cap="${sh}" data-on="0" onclick="_acuitySetCap('${sh}',false)">Off</span></span>`;
   body.innerHTML = `<div style="font-size:.8rem;color:var(--muted);margin-bottom:8px">Tap the units where patients and staff require more of the break nurse.</div>
     <div id="acuityGrid" style="margin-bottom:12px">${_wingRowsHtml(chip)}</div>
@@ -1596,10 +1597,25 @@ function initAcuityCard(){
         <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">☀️ Day ${tog('Day')}</span>
         <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">🌙 Noc ${tog('Noc')}</span>
       </div>
-    </div>`;
+    </div>
+    <div id="acuityEffect730" style="font-size:.8rem;color:var(--muted);margin-top:10px;line-height:1.45"></div>`;
+  _acuityEffect730();
+}
+// Build 730 (Tomas): what the marks and the cap DO, read from the card's draft and repainted on every tap. The rule is
+// _dealSite's capOk — a set with two High units is refused while any cap-honouring arrangement exists (the "forced" fallback).
+function _acuityEffect730(){
+  const el = document.getElementById('acuityEffect730'); if(!el) return;
+  const high = UNITS.filter(u => { const c = document.querySelector(`#acuityGrid .uc[data-u="${u}"]`); return c && c.classList.contains('on'); });
+  const capOn = sh => { const t = document.querySelector(`#acuityBody .toggle-opt[data-cap="${sh}"].active`); return !!(t && t.dataset.on === '1'); };
+  const on = ['Day', 'Noc'].filter(capOn);
+  if(!high.length){ el.textContent = 'No unit is marked High. The cap has nothing to act on.'; return; }
+  const list = `High: ${high.join(' · ')}.`;
+  if(!on.length){ el.textContent = `${list} With the cap off on both shifts, the marks change nothing in the deal.`; return; }
+  el.textContent = `${list} Where the cap is on, a Break Nurse is dealt at most one of these per shift (two only when the wing leaves no other way).`;
 }
 function _acuitySetCap(sh, on){
   document.querySelectorAll(`#acuityBody .toggle-opt[data-cap="${sh}"]`).forEach(el => el.classList.toggle('active', (el.dataset.on === '1') === on));
+  _acuityEffect730();
 }
 async function saveAcuityCfg(btn){
   const before = JSON.stringify(_acuityCfg());
@@ -1933,7 +1949,7 @@ function initRampCard(){
         let _op = '';
         for(const _n of [1, 2, 3, 4]) _op += `<option value="${_n}"${_h === _n ? ' selected' : ''}>${_n} hour${_n === 1 ? '' : 's'}</option>`;
         return `<select id="${p}UnlockHrs" data-r="${_h}" style="width:110px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-size:.85rem">${_op}</select>`;
-      })()}</span> <span style="white-space:nowrap"><span style="color:var(--muted)">= max</span> <strong id="${p}MaxOut">${(Number(cc.atOpen) || 0) + (Number(cc.addAfter) || 0)}</strong></span>
+      })()} <span id="${p}UnlockOut" style="color:var(--muted)"></span></span> <span style="white-space:nowrap"><span style="color:var(--muted)">= max</span> <strong id="${p}MaxOut">${(Number(cc.atOpen) || 0) + (Number(cc.addAfter) || 0)}</strong></span>
     </div>`;
   const cov = _covCfg();
   const covRow = (label, p, bt) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:.85rem">
@@ -1956,6 +1972,16 @@ function initRampCard(){
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.85rem;margin-top:8px">
       <strong style="width:76px">Floor Span</strong> ${num('covMaxSpan', cov.maxSpan, 4)} floors
     </div>`;
+  _rampUnlockOut729();
+}
+// Build 729 (Tomas): the unlock CLOCK, live. "after 2 hours" is what is set; "(8:30 AM)" is what a nurse needs to know, and
+// until now it was derived only at save (same arithmetic as saveRampCfg: opens + hours, wrapping past midnight for Noc).
+function _rampUnlockOut729(){
+  for(const p of ['rampDay', 'rampNoc']){
+    const out = document.getElementById(p + 'UnlockOut'); if(!out) continue;
+    const o = (document.getElementById(p + 'Opens') || {}).value, h = Number((document.getElementById(p + 'UnlockHrs') || {}).value);
+    out.textContent = (/^\d\d:\d\d$/.test(o || '') && h >= 1) ? `(${fmt12(_addHours(o, h).replace(':', ''))})` : '';
+  }
 }
 // Build 327: when the Units-per-Shift numbers change, the save asks when
 // to apply — re-deal upcoming shifts (tomorrow forward: booking-safe by
@@ -2587,7 +2613,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-06-728'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-06-731'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6262,6 +6288,9 @@ function init(){
   { const br = document.createElement('div'); br.className = 'wing-row';
     BOARDER_UNITS.forEach(u => { const d = document.createElement('div'); d.className = 'uc'; d.textContent = unitLabel708(u); d.id = `au-${u}`; d.onclick = () => _auToggle708(u, d); br.appendChild(d); }); // Build 722: one cell each
     (ag.querySelector('.wing-rows') || ag).appendChild(br); }
+  // Build 731: every path that lights or clears a chip (tap, ✨ Suggest, ✕ Clear, an edit opening, a date/shift reload) toggles
+  // the chips' class — one observer on the grid repaints the line for all of them; the non-chip inputs call it directly.
+  try { new MutationObserver(() => _aUnitsLine731()).observe(ag, { attributes: true, attributeFilter: ['class'], subtree: true }); } catch(e){}
 
   // Summary unit filter
   const sf=document.getElementById('summFilter');
@@ -6343,6 +6372,7 @@ function init(){
         const _mo = document.getElementById(_p + 'MaxOut');
         if(_mo) _mo.textContent = (Number(document.getElementById(_p + 'Open')?.value) || 0) + (Number(document.getElementById(_p + 'Add')?.value) || 0);
       }
+      _rampUnlockOut729(); // Build 729
       return;
     }
     if(['pw1','pw2'].includes(t.id)) window._pwDirtyCheck();
@@ -11344,6 +11374,7 @@ function setAPartial(on, _byUser = true){
   const sf = document.getElementById('aShiftField'); if(sf) sf.style.display = on ? 'none' : ''; // Build 445
   const ef = document.getElementById('aExpectedField'); if(ef) ef.style.display = on ? 'none' : ''; // Build 451: a partial isn't sized by the count
   if(on) _aInferShift();
+  _aUnitsLine731(); // Build 731
 }
 // Build 445: a partial's shift follows its start time (8:00 AM to 8:00 PM = Day,
 // else Noc) — the same rule the extractor and the grid use — and is shown, not chosen.
@@ -11360,6 +11391,7 @@ function _aInferShift(){
   let _when = '';
   try { if(sh === 'Noc' && inf && inf.dateDelta){ const d = document.getElementById('aDate'); const e = document.getElementById('aPartEnd'); if(d && d.value) _when = ` · ${fmt12(st.value.replace(':',''))}–${e && /^\d{2}:\d{2}$/.test(e.value) ? fmt12(e.value.replace(':','')) : ''} ${_fmtDayShort(_wgAddDays(d.value, 1))}`; } } catch(e){}
   if(chip) chip.textContent = (sh === 'Day' ? '→ ☀️ Day' : '→ 🌙 Noc') + _when;
+  _aUnitsLine731(); // Build 731: the partial's hours size the reference
 }
 // ═══ Build 448: five-minute time pickers ═══════════════════════════════════
 // Chrome's drop-down ignores step="300" on <input type="time">, so every manual
@@ -14147,11 +14179,42 @@ function setAShift(sh){
   S.aShift=sh;
   document.getElementById('aDay').classList.toggle('active',sh==='Day');
   document.getElementById('aNoc').classList.toggle('active',sh==='Noc');
+  _aUnitsLine731(); // Build 731
   // Build 115 (2026-05-26): include assignment lookup refresh so unit
   // grid reflects existing assignment for the new shift (if any).
   onAssignContextChange();
 }
 
+// Build 731 (Tomas): the line under the Edit card's unit chips — how many are lit, which wing, and what Settings would deal
+// for this headcount (Units per Shift for a full shift; the partial rule for a partial). A reference, not a gate: the count
+// turns amber when it differs, Save is untouched (a supplemental or a hand-shaped group may differ on purpose).
+// 3C + 4C count as ONE toward the quota, as in the dealer (C_PAIR is a single pool entry).
+function _aUnitsLine731(){
+  const el = document.getElementById('aUnitsLine731'); if(!el) return;
+  const us = [...new Set(S.aUnits || [])];
+  if(!us.length){ el.textContent = ''; return; }
+  const sh = S.aShift === 'Noc' ? 'Noc' : 'Day';
+  const pods = us.filter(u => getUnitWing(u) === 'ED').map(unitLabel708);
+  const floor = us.filter(u => getUnitWing(u) !== 'ED');
+  const paired = floor.includes('3C') && floor.includes('4C');
+  const n = floor.length - (paired ? 1 : 0);
+  const wings = [...new Set(floor.map(getUnitWing).filter(w => w === 'A' || w === 'D'))];
+  let want = null, why = '';
+  try {
+    if(typeof _aPartial !== 'undefined' && _aPartial){
+      const hrs = _aPartialHours();
+      if(hrs > 0){ const pc = _covCfg().partial, covMax = Math.max(..._covCfg()[sh].byTeam); want = Math.min(Math.max(1, Math.ceil(hrs / pc.perHours) * pc.units), Math.max(1, covMax)); why = `${/^(8|11|18)$/.test(String(hrs)) ? 'an' : 'a'} ${hrs}-hour partial`; }
+    } else {
+      const k = parseInt((document.getElementById('aExpectedBNs') || {}).value, 10);
+      if(k >= 1){ want = unitsPerNurse(sh, k); why = `${k} Break Nurse${k === 1 ? '' : 's'} on ${sh}`; }
+    }
+  } catch(e){}
+  const off = want != null && n !== want;
+  const count = n ? `<strong style="${off ? 'color:#a06a00' : ''}">${n} unit${n === 1 ? '' : 's'}</strong>${paired ? ' (3C + 4C as one)' : ''}` : '';
+  const wing = wings.length === 2 ? 'both wings' : (wings.length === 1 ? `${wings[0]} wing` : '');
+  const parts = [count, wing, pods.length ? `+ ${pods.join(' + ')}` : '', want != null ? `Settings: ${want} for ${why}` : ''].filter(Boolean);
+  el.innerHTML = parts.join(' · ');
+}
 // Style closed units in the admin manual-assign grid as grayed (visible
 // but muted) for the currently-selected aDate+aShift. Tapping a closed
 // unit shows a toast directing admin to the Unit Status card on the
@@ -23195,6 +23258,7 @@ async function onAssignContextChange(){
   } catch(err){ /* the field is a courtesy too */ }
 }
 function _aExpectedChanged(val){
+  _aUnitsLine731(); // Build 731
   const n = parseInt(val, 10);
   if(!isFinite(n) || n < 1 || !window._aExpectedKey) return;
   setState(window._aExpectedKey, n).catch(() => {});
