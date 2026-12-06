@@ -2660,7 +2660,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-06-733'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-06-734'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -11677,7 +11677,7 @@ async function removeAssignment(id){
     } else {
       const msg = hit > 0
         ? `${hit} past break${hit !== 1 ? 's were' : ' was'} given under ${who} assignment; those breaks stay on the record. Remove the assignment?`
-        : `Remove ${who} assignment (${units.join(', ') || 'no units'})?`;
+        : `Remove ${who} assignment (${units.map(unitLabel708).join(', ') || 'no units'})?`; // Build 734
       if(!await customConfirm(msg, 'Remove it', 'Keep it')){ loadAssignments(); return false; }
       showBusy(`Removing ${who} assignment…`);
     }
@@ -14503,7 +14503,7 @@ async function saveAssign(){
         if(overlap.length) conflicts.push({ bn: s.BreakNurseName, units: overlap });
       });
     if(conflicts.length){
-      const lines = conflicts.map(c => `• ${firstName(c.bn)} already covers ${c.units.join(', ')}`).join('\n');
+      const lines = conflicts.map(c => `• ${firstName(c.bn)} already covers ${c.units.map(unitLabel708).join(', ')}`).join('\n'); // Build 734
       if(!await customConfirm(`Duplicate unit assignment:\n\n${lines}\n\nThese units will be covered by two BNs on the same shift.`,'Assign anyway — double cover','Pick different units')){ loadAssignments(); return; }
     }
 
@@ -16169,6 +16169,7 @@ function _buildImportRowsHTML(batch){
           const dimStyle = isClosed ? 'opacity:.45' : '';
           return `<div class="uc${suggested.includes(u)?' on':''}" id="iu-${i}-${u}" style="${dimStyle}" onclick="toggleIU(${i},'${u}',this)">${u==='C_PAIR'?'3C/4C':u}</div>`;
         })}
+        <div class="wing-row" style="margin-top:8px">${BOARDER_UNITS.map(u => { const isClosed = !isUnitOpenForShiftEffective(u, e.date, e.shift); return `<div class="uc${suggested.includes(u)?' on':''}" id="iu-${i}-${u}" style="${isClosed ? 'opacity:.45' : ''}" onclick="toggleIU(${i},'${u}',this)">${unitLabel708(u)}</div>`; }).join('')}${'<div></div>'.repeat(4)}</div><!-- Build 734: the Boarders row (8-cell grid, same gap as the wing rows) — 712 could stage a pod on a row with no pill to show it -->
       </div>
       ${actionRow}
     </div>`;
@@ -16519,7 +16520,7 @@ async function toggleIU(i, u, el){
     if(entry && u !== 'C_PAIR'){
       const open = isUnitOpenForShiftEffective(u, entry.date, entry.shift);
       if(!open){
-        toast(`Please open ${u} in UNITS TO COVER to assign`);
+        toast(isBoarderUnit(u) ? `Please open ${unitLabel708(u)} under Boarders in UNITS TO COVER to assign` : `Please open ${u} in UNITS TO COVER to assign`); // Build 734: as the Edit card says it
         return;
       }
     }
@@ -22441,7 +22442,7 @@ function _wgCellHtml(c, date){
   // Build 609 (Tomas): the cell shows the window only — "20:30–04:00 · 7.5h" overran the cell; the duration stays in the chooser
   const head = part ? `<div style="font-size:.7rem;font-weight:700;white-space:nowrap">${_wgCellLabel(c).replace(/^[^\d]*/, '').replace(/\s*·\s*[\d.]+h$/, '')}</div>` : (shown.length ? '' : `<div>${_wgCellLabel(c)}</div>`);
   // Build 527: one span per unit so five units wrap between units instead of running off the cell
-  const body = shown.length ? `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0 5px;font-size:.7rem;font-weight:600;line-height:1.3">${shown.map(u => `<span style="white-space:nowrap">${u}</span>`).join('')}</div>` : '';
+  const body = shown.length ? `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0 5px;font-size:.7rem;font-weight:600;line-height:1.3">${shown.map(u => `<span style="white-space:nowrap">${unitLabel708(u)}</span>`).join('')}</div>` : ''; // Build 734: Pod 100, not ED100
   return outHead + head + body;
 }
 function _wgCellLabel(c){
