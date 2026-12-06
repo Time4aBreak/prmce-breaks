@@ -183,10 +183,6 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 .slotsum .tier-e,.slotsum .tier-p,.slotsum .tier-l{font-weight:700;padding:0 5px;border-radius:5px}
 .slotsum[data-sh="Day"] .tier-e{background:peachpuff;color:firebrick}.slotsum[data-sh="Day"] .tier-p{background:aliceblue;color:royalblue}.slotsum[data-sh="Day"] .tier-l{background:moccasin;color:saddlebrown}
 .slotsum[data-sh="Noc"] .tier-e{background:mistyrose;color:mediumvioletred}.slotsum[data-sh="Noc"] .tier-p{background:lavender;color:midnightblue}.slotsum[data-sh="Noc"] .tier-l{background:thistle;color:purple}
-#slotCfgBody select[data-sh="Day"][data-k="earlyEnd"]{border-color:lightsalmon;background:seashell}
-#slotCfgBody select[data-sh="Day"][data-k="primeEnd"]{border-color:lightskyblue;background:aliceblue}
-#slotCfgBody select[data-sh="Noc"][data-k="earlyEnd"]{border-color:palevioletred;background:lavenderblush}
-#slotCfgBody select[data-sh="Noc"][data-k="primeEnd"]{border-color:slateblue;background:lavender}
 
 /* ── States ── */
 .empty{text-align:center;padding:30px 20px;color:var(--muted);font-size:.875rem;line-height:1.6}
@@ -1665,7 +1661,8 @@ function _slotsFrom(first){ const f = toMin(first); return Array.from({ length: 
 function _slotCardDraft(sh){
   const body = document.getElementById('slotCfgBody'); if(!body) return null;
   const q = sel => body.querySelector(sel);
-  const first = (q(`select[data-sh="${sh}"][data-k="first"]`) || {}).value, earlyEnd = (q(`select[data-sh="${sh}"][data-k="earlyEnd"]`) || {}).value, primeEnd = (q(`select[data-sh="${sh}"][data-k="primeEnd"]`) || {}).value;
+  const first = (q(`select[data-sh="${sh}"][data-k="first"]`) || {}).value;
+  const strip = q(`.slotchips[data-sh="${sh}"]`) || { dataset: {} }; const earlyEnd = strip.dataset.early, primeEnd = strip.dataset.prime; // Build 733: the boundaries live on the chip strip (set by tapping chips), no longer in selects
   const chips = [...body.querySelectorAll(`.slotchip[data-sh="${sh}"]`)];
   const huddleOn = sh === 'Noc' && _slotHuddleDays().length > 0; // Build 671: the day row is the control — a morning selected = the huddle rule on
   return { first, earlyEnd, primeEnd, blocked: chips.filter(c => c.dataset.st === 'b').map(c => c.dataset.t), weekdayBlocked: huddleOn ? ['0755'] : [] };
@@ -1695,40 +1692,42 @@ function _slotCfgValidate(cfg){
   });
   return { errs, warns };
 }
-function _slotCardSummary(sh, c, pb, days){
+// Build 733 (Tomas, Dec 6 3:02 AM): the pills alone — "Early 3 · Prime 28 · Late 4" — shown beside First slot. The block
+// arithmetic and the time range are gone from the card (the stub still comes up as a Save warning); the huddle sentence was the
+// day row said twice, dropped — only 675's "blocked every day" note survives, under the huddle row (_slotHuddleNote733).
+function _slotCardSummary(sh, c){
   const slots = _SLOT_HHMM.test(c.first || '') ? _slotsFrom(c.first) : [];
   if(!slots.includes(c.earlyEnd) || !slots.includes(c.primeEnd)) return '';
   const blockedAll = new Set([...c.blocked, ...c.weekdayBlocked]);
   const open = slots.filter(t => !blockedAll.has(t));
   const nE = open.filter(t => sortKey(t, sh) <= sortKey(c.earlyEnd, sh)).length, nP = open.filter(t => sortKey(t, sh) > sortKey(c.earlyEnd, sh) && sortKey(t, sh) <= sortKey(c.primeEnd, sh)).length, nL = open.length - nE - nP;
-  const stub = nP % pb;
-  const wk = c.weekdayBlocked.filter(t => slots.includes(t)); // only slots that exist in this list
-  // Build 675: a huddle slot that is ALSO blocked every day (Tomas's 07:55 chip, Nov 27) — say so instead of promising a weekday rule
-  const wkEff = wk.filter(t => !c.blocked.includes(t)), wkMoot = wk.filter(t => c.blocked.includes(t));
-  return `<span class="tier-e">Early ${nE}</span> · <span class="tier-p">Prime ${nP}</span> (${Math.floor(nP / pb)} × ${pb}${stub ? ` + ${stub}` : ''}) · <span class="tier-l">Late ${nL}</span> · ${fmt12(slots[0])}–${fmt12(slots[slots.length - 1])}${wkEff.length ? ` · huddle blocks ${wkEff.map(fmt12).join(', ')} ${_huddleDaysText(days || _slotCfg().huddleDays)}` : ''}${wkMoot.length ? ` · ${wkMoot.map(fmt12).join(', ')} is blocked every day — open its chip for the huddle mornings to apply` : ''}`;
+  return `<span class="tier-e">Early ${nE}</span> · <span class="tier-p">Prime ${nP}</span> · <span class="tier-l">Late ${nL}</span>`;
+}
+function _slotHuddleNote733(c){ // Build 675's case: the huddle slot is ALSO blocked every day — say so instead of promising a weekday rule
+  const slots = _SLOT_HHMM.test(c.first || '') ? _slotsFrom(c.first) : [];
+  const moot = (c.weekdayBlocked || []).filter(t => slots.includes(t) && c.blocked.includes(t));
+  return moot.length ? `${moot.map(fmt12).join(', ')} is blocked every day — open its chip for the huddle mornings to apply` : '';
 }
 function initSlotCard(cfgIn){
   const body = document.getElementById('slotCfgBody'); if(!body) return;
   const cfg = cfgIn || _slotCfg();
   const sel = (sh, k, opts, val) => `<select data-sh="${sh}" data-k="${k}" onchange="_slotCardChanged('${sh}','${k}')" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-size:.85rem">${opts.map(o => `<option value="${o}"${o === val ? ' selected' : ''}>${fmt12(o)}</option>`).join('')}</select>`;
-  // Build 671: the boundary selects are bounded (Early ends ≤ 09:35 / 21:35, Prime ends ≥ 16:55 / 04:55); a saved value outside stays listed so the card shows what is stored
-  const bounded = (sh, slots, pred, cur) => { const o = slots.filter(pred); if(slots.includes(cur) && !o.includes(cur)) o.push(cur); return o.sort((a, b) => sortKey(a, sh) - sortKey(b, sh)); };
+  // Build 733: the Early-ends / Prime-ends selects are gone — a tap on a chip at either edge moves the band (_slotChipTap); the strip holds the boundaries
   const shiftBlock = (sh) => {
     const c = cfg[sh], slots = _slotsFrom(c.first);
     const st = t => (c.blocked.includes(t) || (c.weekdayBlocked.includes(t) && t !== '0755')) ? 'b' : 'o'; // 670: a leftover weekday-only slot shows blocked — open it with a tap if that is what you meant
-    const chip = t => { const x = st(t); return `<div class="slotchip${x === 'b' ? ' blk' : ''}" data-sh="${sh}" data-t="${t}" data-st="${x}" onclick="_slotChipTap(this)" title="${x === 'b' ? 'blocked — tap to open' : 'open — tap to block'}">${fmt12(t).replace(/ [AP]M$/, '')}</div>`; };
+    const chip = t => { const x = st(t); return `<div class="slotchip${x === 'b' ? ' blk' : ''}" data-sh="${sh}" data-t="${t}" data-st="${x}" onclick="_slotChipTap(this)">${fmt12(t).replace(/ [AP]M$/, '')}</div>`; }; // 733: titles are set by the tint pass
     const on = c.weekdayBlocked.includes('0755') ? cfg.huddleDays : []; // Build 671: the rule is on iff 07:55 is weekday-blocked; the row shows which mornings
     const huddle = (sh === 'Noc' && slots.includes('0755')) ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:.82rem;margin-top:8px"><span>Huddle mornings — 7:55 AM is blocked on</span><span class="toggle" style="font-size:.78rem">${[0,1,2,3,4,5,6].map(n => `<span class="toggle-opt${on.includes(n) ? ' active' : ''}" data-hd="${n}" onclick="this.classList.toggle('active');_slotCardRefreshSummary()">${_DAY_ABBR[n]}</span>`).join('')}</span><span style="color:var(--muted)">(the morning after the shift starts; none selected = no huddle)</span></div>` : '';
     return `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">
       <div style="font-weight:700;margin-bottom:6px">${sh === 'Day' ? '☀️ Day' : '🌙 Noc'}</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:.85rem">
         <label>First slot ${sel(sh, 'first', _SLOT_GRID_FIRST[sh], c.first)}</label>
-        <label>Early ends ${sel(sh, 'earlyEnd', bounded(sh, slots, t => sortKey(t, sh) <= sortKey(_SLOT_EARLY_MAX[sh], sh), c.earlyEnd), c.earlyEnd)}</label>
-        <label>Prime ends ${sel(sh, 'primeEnd', bounded(sh, slots, t => sortKey(t, sh) >= sortKey(_SLOT_PRIME_MIN[sh], sh), c.primeEnd), c.primeEnd)}</label>
+        <span class="slotsum" data-sh="${sh}" style="font-size:.8rem;color:var(--muted)">${_slotCardSummary(sh, c)}</span>
       </div>
-      <div style="font-size:.78rem;color:var(--muted);margin:8px 0 4px">Blocked slots — tap to block or open</div>
-      <div class="slotchips">${slots.map(chip).join('')}</div>${huddle}
-      <div class="slotsum" data-sh="${sh}" style="font-size:.78rem;color:var(--muted);margin-top:6px">${_slotCardSummary(sh, c, cfg.primeBlock, cfg.huddleDays)}</div>
+      <div style="font-size:.78rem;color:var(--muted);margin:8px 0 4px">Tap a slot to change it</div>
+      <div class="slotchips" data-sh="${sh}" data-early="${c.earlyEnd}" data-prime="${c.primeEnd}">${slots.map(chip).join('')}</div>${huddle}
+      ${huddle ? `<div class="slothud" data-sh="${sh}" style="font-size:.78rem;color:var(--muted);margin-top:4px">${_slotHuddleNote733(c)}</div>` : ''}
     </div>`;
   };
   const pbTog = `<span class="toggle" style="font-size:.8rem"><span class="toggle-opt${cfg.primeBlock === 4 ? ' active' : ''}" data-pb="4" onclick="_slotSetPb(4)">4 slots (80 min)</span><span class="toggle-opt${cfg.primeBlock === 6 ? ' active' : ''}" data-pb="6" onclick="_slotSetPb(6)">6 slots (2 h)</span></span>`;
@@ -1751,10 +1750,48 @@ function _slotCardTint727(){
       const tier = k <= kE ? 'tier-e' : (k <= kP ? 'tier-p' : 'tier-l');
       el.classList.remove('tier-e', 'tier-p', 'tier-l', 'pblk'); el.classList.add(tier);
       if(tier === 'tier-p' && !blocked){ if(primeOpen % pb === 0) el.classList.add('pblk'); primeOpen++; }
+      // 733: the hover title says what the next tap does
+      const own = el.dataset.st === 'b', mode = _slotChipMode733(sh, t, chips.map(x => x.dataset.t)), name = tier === 'tier-e' ? 'Early' : tier === 'tier-p' ? 'Prime' : 'Late';
+      el.title = own ? 'Blocked — tap to open'
+        : mode === 'b2' ? 'Open — tap to block'
+        : el.dataset.ph === '1' ? `${name} — tap to block`
+        : `${name} — tap for ${mode === 'e3' ? (tier === 'tier-e' ? 'Prime' : 'Early') : (tier === 'tier-p' ? 'Late' : 'Prime')}`;
     });
   });
 }
-function _slotChipTap(el){ const next = el.dataset.st === 'b' ? 'o' : 'b'; el.dataset.st = next; el.classList.toggle('blk', next === 'b'); el.title = next === 'b' ? 'blocked — tap to open' : 'open — tap to block'; _slotCardTint727(); _slotCardRefreshSummary(); }
+// Build 733 (Tomas, Dec 6 2:54 AM → 3:22 AM): the boundaries are set by TAPPING, and the band FOLLOWS the tap because tiers
+// are ranges ("tapping 0935 to early should change 0915 to early… tapping 0755 to Prime should change 0655 0715 0735 to prime").
+// Zones: the morning edge (after the first slot, up to the latest Early end 09:35 / 21:35) flips Early ↔ Prime; the evening edge
+// (after the earliest Prime end 16:55 / 04:55) flips Prime ↔ Late; every other chip — the first slot and 16:55 included, so Early
+// is never empty and Prime always reaches its floor (671's bounds) — toggles open ↔ blocked. Per zone chip the cycle is:
+//   1st tap  flip the tier, band follows (→ Early sets earlyEnd = this slot; → Prime sets earlyEnd = the slot before; mirror for Prime/Late)
+//   2nd tap  block it, and put the band back where it was before the flip (a blocked chip has no tier) — if nothing else moved it since
+//   tap on a blocked chip  open it into whatever the band says now; the band does not move (the 675 huddle chip just opens)
+function _slotChipMode733(sh, t, slots){
+  const k = sortKey(t, sh);
+  if(t !== slots[0] && k <= sortKey(_SLOT_EARLY_MAX[sh], sh)) return 'e3';
+  if(k > sortKey(_SLOT_PRIME_MIN[sh], sh)) return 'p3';
+  return 'b2';
+}
+function _slotChipTap(el){
+  const sh = el.dataset.sh, t = el.dataset.t, strip = el.closest('.slotchips');
+  const slots = [...document.querySelectorAll(`#slotCfgBody .slotchip[data-sh="${sh}"]`)].map(c => c.dataset.t);
+  const prev = slots[Math.max(0, slots.indexOf(t) - 1)];
+  const mode = _slotChipMode733(sh, t, slots), key = mode === 'e3' ? 'early' : 'prime';
+  const blocked = el.dataset.st === 'b', setBlocked = b => { el.dataset.st = b ? 'b' : 'o'; el.classList.toggle('blk', b); };
+  if(mode === 'b2'){ setBlocked(!blocked); }
+  else if(blocked){ setBlocked(false); delete el.dataset.ph; delete el.dataset.b0; delete el.dataset.b1; }          // open, band untouched
+  else if(el.dataset.ph === '1'){                                                                                      // 2nd tap: block + restore
+    if(strip.dataset[key] === el.dataset.b1) strip.dataset[key] = el.dataset.b0;
+    setBlocked(true); delete el.dataset.ph; delete el.dataset.b0; delete el.dataset.b1;
+  } else {                                                                                                             // 1st tap: flip, band follows
+    const kT = sortKey(t, sh), kB = sortKey(strip.dataset[key], sh);
+    el.dataset.b0 = strip.dataset[key];
+    strip.dataset[key] = kT <= kB ? prev : t;   // inside the earlier tier → it joins the later one (band ends before it); beyond → the band reaches it
+    el.dataset.b1 = strip.dataset[key]; el.dataset.ph = '1';
+  }
+  _slotCardTint727(); _slotCardRefreshSummary();
+}
 function _slotSetPb(n){ document.querySelectorAll('#slotCfgBody .toggle-opt[data-pb]').forEach(el => el.classList.toggle('active', Number(el.dataset.pb) === n)); _slotCardTint727(); _slotCardRefreshSummary(); }
 function _slotCardChanged(sh, k){
   if(k === 'first'){ // the slot list moved: re-render that shift from the draft, keeping boundaries/blocks where they still exist
@@ -1763,10 +1800,9 @@ function _slotCardChanged(sh, k){
     if(!slots.includes(c.primeEnd)) c.primeEnd = slots[Math.min(28, slots.length - 1)];
     initSlotCard(d); return;
   }
-  _slotCardTint727(); // 727: a boundary moved — repaint the windows
-  _slotCardRefreshSummary();
+  _slotCardTint727(); _slotCardRefreshSummary(); // (733: only 'first' is a select now; kept for safety)
 }
-function _slotCardRefreshSummary(){ const d = _slotCardDraftAll(); ['Day', 'Noc'].forEach(sh => { const el = document.querySelector(`#slotCfgBody .slotsum[data-sh="${sh}"]`); if(el && d[sh]) el.innerHTML = _slotCardSummary(sh, d[sh], d.primeBlock, d.huddleDays); }); }
+function _slotCardRefreshSummary(){ const d = _slotCardDraftAll(); ['Day', 'Noc'].forEach(sh => { const el = document.querySelector(`#slotCfgBody .slotsum[data-sh="${sh}"]`); if(el && d[sh]) el.innerHTML = _slotCardSummary(sh, d[sh]); const h = document.querySelector(`#slotCfgBody .slothud[data-sh="${sh}"]`); if(h && d[sh]) h.textContent = _slotHuddleNote733(d[sh]); }); }
 function refreshSlotCardIfChanged(){
   const body = document.getElementById('slotCfgBody');
   if(!body || !body.offsetParent) return;
@@ -2624,7 +2660,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-06-732'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-06-733'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
