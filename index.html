@@ -2660,7 +2660,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-06-737'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-06-741'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7035,13 +7035,34 @@ function _sgLastClaimable707(rot, shift){
 // in time order for ONE boarder area; warms the covering rows' rotations itself.
 // Build 737 (Tomas, Dec 6 6:53 PM: "If the staff has changed shift, the slots that shift sees should include any cross coverage"):
 // `within(slot)` keeps only the slots inside a window — the opposite shift's rows are cut to the overlap (getOverlapRange) this way.
+// Build 740: `bnBreaks` may be the shift's WHOLE booking list — own breaks are picked out of it by isBNBreak as before, and a
+// SUPPLEMENTAL covering row (an absorber after Mark Unavailable — 577: absorption is booking-level, her rotation is untouched)
+// takes its blocks from the absorbed staff bookings on the area (the ones re-stamped to her by 473), not from a rotation.
 async function _boarderBlocks722(unit, rows, dt, shift, bnBreaks, within){
   const mine = (rows || []).filter(s => { try { return JSON.parse(s.Units || '[]').includes(unit); } catch(e){ return false; } });
-  try { await syncedLS.warmMany(mine.map(s => rotationKey(s.BreakNurseName, dt, shift))); } catch(e){}
+  try { await syncedLS.warmMany(mine.filter(s => String(s.IsSupplemental) !== '1').map(s => rotationKey(s.BreakNurseName, dt, shift))); } catch(e){}
   const blocks = [];
   const keep = typeof within === 'function' ? within : (() => true);
+  const runsOf = (name, slots) => { // consecutive slots → blocks
+    let run = null; const out = [];
+    slots.forEach(sl => {
+      if(run && sortKey(sl, shift) - sortKey(run.last, shift) === SLOT_IV){ run.last = sl; return; }
+      if(run) out.push(run);
+      run = { name, from: sl, last: sl };
+    });
+    if(run) out.push(run);
+    out.forEach(b => { b.to = addMinHHMM(b.last, SLOT_IV); });
+    return out;
+  };
   mine.forEach(s => {
     const name = bnVoceraName(s.BreakNurseName);
+    if(String(s.IsSupplemental) === '1'){ // 740: the absorber's overlay on this area
+      const slots = (bnBreaks || []).filter(b => isStaffBooking(b) && b.Unit === unit && String(b.IsCancelled) !== '1'
+        && String(b.SlotDate || '').slice(0, 10) === dt && (!b.ShiftType || b.ShiftType === shift) && (!b.CoveredBy || b.CoveredBy === s.BreakNurseName))
+        .map(b => normSlot(b.SlotTime)).filter(keep).sort((a, b) => sortKey(a, shift) - sortKey(b, shift));
+      runsOf(name, [...new Set(slots)]).forEach(b => blocks.push(b));
+      return;
+    }
     const rot = loadRotation(s.BreakNurseName, dt, shift);
     const ownBreak = new Set((bnBreaks || []).filter(b => isBNBreak(b) && b.NurseName === s.BreakNurseName && String(b.IsCancelled) !== '1'
       && String(b.SlotDate || '').slice(0, 10) === dt && (!b.ShiftType || b.ShiftType === shift)).map(b => normSlot(b.SlotTime)));
@@ -8809,7 +8830,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     });
     if(isBoarderUnit(S.unit)){ // Build 710: a boarder area — the Break Nurse's block(s), nothing to claim
       if(_ep317 !== _slotLoadEpoch) return;
-      await _sgBoarders710(coveringForDisplay, dt, shift, allBNBreaks, oppScheds.filter(s => s.Status !== 'inactive'), oppSchedDt, oppShift); // Build 719: the nurses' own breaks split the blocks · 737: the opposite shift's overlap too
+      await _sgBoarders710(coveringForDisplay, dt, shift, [...allBookingsRaw, ...oppBookingsRaw], oppScheds.filter(s => s.Status !== 'inactive'), oppSchedDt, oppShift); // Build 719: the nurses' own breaks split the blocks · 737: the opposite shift's overlap too · 740: the whole list, so an absorber's supplemental row finds its absorbed slots
       if(_ep317 !== _slotLoadEpoch) return;
       loader.style.display = 'none';
       return;
@@ -19356,7 +19377,10 @@ function _bpuRenderOthers(allBookings, dt, shift, nextDt){
   // Build 547 (Tomas): the line names the selected BN (not "You"), drops "taken", and is colored by the shift's headcount —
   // 1 BN red · 2 blue · 3 green · 4+ magenta — so the team size reads at a glance.
   const tone = _bpuTone(names.length);
-  el.innerHTML = _wingRowsHtml(chip)
+  // Build 738: the Boarders row — the open areas, each coloured by who holds it (the "my units" line above already listed them)
+  const boarders = BOARDER_UNITS.filter(u => unitOf[u] || isUnitOpenForShift(u, dt, shift));
+  const boardersRow = boarders.length ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px">${boarders.map(chip).join('')}</div>` : '';
+  el.innerHTML = _wingRowsHtml(chip) + boardersRow
     + (names.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:.8rem;color:${tone}">${names.map(n => `<span><span style="font-weight:600">${escHTML(bnDisplayName(n))}</span> <span style="font-weight:800">${byBN[n].total}</span></span>`).join('')}</div>`
                    : '<div class="empty" style="padding:6px 0">Nobody else is scheduled on this shift</div>');
 }
@@ -20036,7 +20060,10 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageAddBreak('${slot}','${esc(rotationUnit || '')}')" style="color:var(--muted)">↺ Undo</button>`;
             } else {
               rowClass = '';
-              centerHtml = `<span style="color:var(--muted);font-size:.82rem">— Unclaimed ${unitLabel} —</span>`;
+              // Build 738 (Tomas): nobody can claim a boarder slot from Sign Up — the nurse rounds the area — so the word is not "Unclaimed"
+              centerHtml = rotationUnit && isBoarderUnit(rotationUnit)
+                ? `<span style="color:var(--muted);font-size:.82rem">— ${escHTML(unitLabel708(rotationUnit))} · Boarders —</span>`
+                : `<span style="color:var(--muted);font-size:.82rem">— Unclaimed ${unitLabel} —</span>`;
               // + Claim is gated until BN's shift has started. + My Break stays
               // open ahead of shift so BN can plan breaks early.
               const claimBtn = _claimOpen
@@ -20593,7 +20620,7 @@ function fmtDateRange(from, to){
 // Lazy: WING_* constants are declared later in the file (rotation engine);
 // arrow bodies evaluate at call time, so this is safe. Real units only —
 // the C_PAIR token is expanded, never counted as a unit.
-const _rptUnits = () => [...WING_A, ...WING_C_PAIR, ...WING_D];
+const _rptUnits = () => [...WING_A, ...WING_C_PAIR, ...WING_D, ...BOARDER_UNITS]; // Build 739: the boarder areas are columns too (a closed area counts as paused; breaks logged against it count). The xlsx export keeps the workbook's own 15-column shape.
 
 function _rptRowUnits(s){
   try {
@@ -20649,7 +20676,7 @@ function _rptRenderCoverage(cov){
   const worst = ranked[0];
   co.innerHTML = (!worst || worst[1].none === 0)
     ? `✅ Every open unit had break-nurse coverage on its tracked shifts.`
-    : `⚠️ <strong>${escHTML(worst[0])}</strong> had no coverage ${worst[1].none} of ${openN(worst[0])} shifts.`;
+    : `⚠️ <strong>${escHTML(unitLabel708(worst[0]))}</strong> had no coverage ${worst[1].none} of ${openN(worst[0])} shifts.`;
   const rows = units.map(u => [u, cov.per[u]])
     .sort((a,b) => (b[1].none - a[1].none) || (b[1].absorbed - a[1].absorbed));
   const td = 'padding:6px 10px;text-align:center;font-family:\'DM Mono\',monospace;font-size:.82rem';
@@ -20658,11 +20685,11 @@ function _rptRenderCoverage(cov){
     <tr><th style="${th};text-align:left">Unit</th><th style="${th}">Covered</th><th style="${th}">Uncovered</th></tr>
     ${rows.map(([u,c]) => {
       if(cov.nInst - c.closed === 0) return `<tr style="border-top:1px solid var(--border)">
-      <td style="${td};text-align:left;font-weight:600">${escHTML(u)}</td>
+      <td style="${td};text-align:left;font-weight:600">${escHTML(unitLabel708(u))}</td>
       <td style="${td};color:var(--muted);font-style:italic" colspan="3">paused all range</td>
     </tr>`;
       return `<tr style="border-top:1px solid var(--border)">
-      <td style="${td};text-align:left;font-weight:600">${escHTML(u)}${c.closed ? ` <span style="font-size:.65rem;color:var(--muted);font-weight:400">(paused ${c.closed})</span>` : ''}</td>
+      <td style="${td};text-align:left;font-weight:600">${escHTML(unitLabel708(u))}${c.closed ? ` <span style="font-size:.65rem;color:var(--muted);font-weight:400">(paused ${c.closed})</span>` : ''}</td>
       <td style="${td};color:var(--teal-dk)">${c.main + c.absorbed}</td>
       <td style="${td};color:${c.none ? 'var(--red)' : 'var(--muted)'};font-weight:${c.none ? '700' : '400'}">${c.none}</td>
     </tr>`; }).join('')}
@@ -20701,8 +20728,8 @@ function _rptRenderDelivered(del){
   } else {
     const low = qual.slice().sort((a,b) => a[1].avg - b[1].avg)[0];
     co.innerHTML = (h > 0 && low[1].avg >= h * 0.75)
-      ? `✅ Break delivery is even across units — lowest is <strong>${escHTML(low[0])}</strong> at ${low[1].avg.toFixed(1)}/shift vs house average ${h.toFixed(1)}.`
-      : `⚠️ <strong>${escHTML(low[0])}</strong> staff averaged ${low[1].avg.toFixed(1)} breaks per covered shift — house average ${h.toFixed(1)}.`;
+      ? `✅ Break delivery is even across units — lowest is <strong>${escHTML(unitLabel708(low[0]))}</strong> at ${low[1].avg.toFixed(1)}/shift vs house average ${h.toFixed(1)}.`
+      : `⚠️ <strong>${escHTML(unitLabel708(low[0]))}</strong> staff averaged ${low[1].avg.toFixed(1)} breaks per covered shift — house average ${h.toFixed(1)}.`;
   }
   const showConf = del.anyConf > 0;
   const rows = _rptUnits().map(u => [u, del.per[u]]).filter(([,p]) => p.nights > 0)
@@ -20712,7 +20739,7 @@ function _rptRenderDelivered(del){
   body.innerHTML = `<table style="border-collapse:collapse;min-width:100%">
     <tr><th style="${th};text-align:left">Unit</th><th style="${th}">Confirmed taken</th><th style="${th}">Covered shifts</th><th style="${th}">Per shift</th></tr>
     ${rows.map(([u,p]) => `<tr style="border-top:1px solid var(--border)">
-      <td style="${td};text-align:left;font-weight:600">${escHTML(u)}</td>
+      <td style="${td};text-align:left;font-weight:600">${escHTML(unitLabel708(u))}</td>
       <td style="${td};color:var(--teal-dk)">${p.confirmed}</td>
       <td style="${td};color:var(--muted)">${p.nights}</td>
       <td style="${td};font-weight:700;color:${(del.houseAvg > 0 && p.avg < del.houseAvg * 0.75) ? 'var(--red)' : 'var(--teal-dk)'}">${p.avg.toFixed(1)}</td>
@@ -20741,7 +20768,7 @@ function _rptRotation(scheds){
     });
     const fl = us.map(u => WING_FLOOR[u]).filter(Number.isFinite);
     if(fl.length){ spanSum[bn] = (spanSum[bn] || 0) + (Math.max(...fl) - Math.min(...fl)); spanN[bn] = (spanN[bn] || 0) + 1; }
-    if(new Set(us.map(u => getUnitWing(u))).size > 1) split[bn] = (split[bn] || 0) + 1;
+    if(new Set(us.map(u => getUnitWing(u)).filter(w => w === 'A' || w === 'D')).size > 1) split[bn] = (split[bn] || 0) + 1; // Build 741: a pod is not a wing — 8N + Pod 100 is not a split
   });
   return { grid, nights, wingA, spanSum, spanN, split };
 }
@@ -20765,7 +20792,7 @@ function _rptRenderRotation(rot){
   });
   const _conc = !!(flag && flag.top >= flag.total * 0.6 && flag.gap >= 3);
   co.innerHTML = _conc
-    ? `⚠️ <strong>${escHTML(flag.u)}</strong> went to ${escHTML(bnDisplayName(flag.bn))} ${flag.top} of ${flag.total} assignments — next closest is ${flag.second}.`
+    ? `⚠️ <strong>${escHTML(unitLabel708(flag.u))}</strong> went to ${escHTML(bnDisplayName(flag.bn))} ${flag.top} of ${flag.total} assignments — next closest is ${flag.second}.`
     : `✅ No unit is concentrated on a single break nurse in this range.`;
   const td = 'padding:4px 6px;text-align:center;font-family:\'DM Mono\',monospace;font-size:.76rem'; // 602: a touch tighter so the grid fits beside the table
   const th = 'padding:4px 6px;font-size:.64rem;color:var(--muted);text-align:center;font-family:\'DM Mono\',monospace';
@@ -20788,7 +20815,7 @@ function _rptRenderRotation(rot){
     + `</table>`
     + `<button type="button" class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="const g=document.getElementById('rptRotationGrid');const o=g.style.display==='none';g.style.display=o?'':'none';this.textContent=o?'Hide unit grid':'Show unit grid'">Show unit grid</button></div>`
     + `<div id="rptRotationGrid" style="display:none;flex:1 1 400px;min-width:0;overflow-x:auto"><table style="border-collapse:collapse">
-    <tr><th style="${th};text-align:left">Nurse</th>${units.map(u => `<th style="${th}">${escHTML(u)}</th>`).join('')}</tr>
+    <tr><th style="${th};text-align:left">Nurse</th>${units.map(u => `<th style="${th}">${escHTML(unitLabel708(u))}</th>`).join('')}</tr>
     ${bns.map(bn => `<tr style="border-top:1px solid var(--border)"><td style="${td};text-align:left;white-space:nowrap"><strong>${escHTML(bnDisplayName(bn))}</strong></td>`
       + units.map(u => { const c = rot.grid[bn] && rot.grid[bn][u] || 0; return `<td style="${td};color:${c ? 'var(--text)' : 'var(--border)'}">${c || ''}</td>`; }).join('') + `</tr>`).join('')}
   </table></div></div>`;
@@ -20884,7 +20911,7 @@ function _rptCoverageExtras(rangeRows, futureRows, from, to){
       ...runs(cats.day).map(r => `${r} (Day)`),
       ...runs(cats.noc).map(r => `${r} (Noc)`)
     ];
-    if(parts.length) closures.push(`${u} paused: ${parts.join(', ')}`);
+    if(parts.length) closures.push(`${unitLabel708(u)} paused: ${parts.join(', ')}`);
   });
 
   return { holes, upcoming, horizon, closures };
@@ -21013,7 +21040,7 @@ function _rptTallyTable(T, shift){
   const allOpen = keys.length > 0 && keys.every(k => _rptTallyOpen[shift].has(k));
   const span = w => { const a = w.days[0], b = w.days[w.days.length - 1]; const ma = MON[Number(a.slice(5, 7)) - 1], mb = MON[Number(b.slice(5, 7)) - 1]; return a === b ? `${ma} ${Number(a.slice(8, 10))}` : `${ma} ${Number(a.slice(8, 10))}–${ma === mb ? '' : mb + ' '}${Number(b.slice(8, 10))}`; };
   const headerRow = `<tr><th style="text-align:left;padding:3px 5px;border-bottom:1.5px solid var(--border);white-space:nowrap">${shift === 'Day' ? 'DAYS' : 'NOCS'} <a href="#" data-twall="${shift}" data-twkeys="${JSON.stringify(keys).replace(/"/g, '&quot;')}" onclick="event.preventDefault(); _rptTallyToggleAll('${shift}', JSON.parse(this.dataset.twkeys))" style="font-weight:400;color:var(--teal-dk);margin-left:6px">${allOpen ? 'collapse all' : 'show all days'}</a></th>`
-    + T.units.map(u => `<th style="padding:3px 4px;border-bottom:1.5px solid var(--border)">${u}</th>`).join('')
+    + T.units.map(u => `<th style="padding:3px 4px;border-bottom:1.5px solid var(--border)">${escHTML(unitLabel708(u))}</th>`).join('')
     + `<th style="padding:3px 5px;border-bottom:1.5px solid var(--border)">Total</th></tr>`;
   let html = `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.7rem">` + headerRow;
   const rangeTotals = {}; let rangeSum = 0; let weekCount = 0; // Build 387
@@ -21364,7 +21391,7 @@ const WING_FLOOR = {
 
 function getWing(slot){
   if(slot === 'C_PAIR' || WING_A.includes(slot) || WING_C_PAIR.includes(slot)) return 'A';
-  if(WING_D.includes(slot)) return 'D';
+  if(WING_D.includes(slot) || slot === '6S' || slot === '7S') return 'D'; // Build 741: the South boarder floors are D-wing work (711) — for the save-time split warning and the wing history alike; the pods stay '?' (no wing)
   return '?';
 }
 
