@@ -2660,7 +2660,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-06-736'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-06-737'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7033,17 +7033,20 @@ function _sgLastClaimable707(rot, shift){
 // then 3:45 AM – 8:15 AM. No words — the gap is the break.
 // Build 722: the block computation on its own, so the Coverage tab shows the same blocks Sign Up does. Returns [{name, from, to, k}]
 // in time order for ONE boarder area; warms the covering rows' rotations itself.
-async function _boarderBlocks722(unit, rows, dt, shift, bnBreaks){
+// Build 737 (Tomas, Dec 6 6:53 PM: "If the staff has changed shift, the slots that shift sees should include any cross coverage"):
+// `within(slot)` keeps only the slots inside a window — the opposite shift's rows are cut to the overlap (getOverlapRange) this way.
+async function _boarderBlocks722(unit, rows, dt, shift, bnBreaks, within){
   const mine = (rows || []).filter(s => { try { return JSON.parse(s.Units || '[]').includes(unit); } catch(e){ return false; } });
   try { await syncedLS.warmMany(mine.map(s => rotationKey(s.BreakNurseName, dt, shift))); } catch(e){}
   const blocks = [];
+  const keep = typeof within === 'function' ? within : (() => true);
   mine.forEach(s => {
     const name = bnVoceraName(s.BreakNurseName);
     const rot = loadRotation(s.BreakNurseName, dt, shift);
     const ownBreak = new Set((bnBreaks || []).filter(b => isBNBreak(b) && b.NurseName === s.BreakNurseName && String(b.IsCancelled) !== '1'
       && String(b.SlotDate || '').slice(0, 10) === dt && (!b.ShiftType || b.ShiftType === shift)).map(b => normSlot(b.SlotTime)));
     if(rot && Object.keys(rot).length){
-      const slots = Object.keys(rot).filter(sl => rot[sl] === unit && !ownBreak.has(normSlot(sl))).map(normSlot).sort((a, b) => sortKey(a, shift) - sortKey(b, shift));
+      const slots = Object.keys(rot).filter(sl => rot[sl] === unit && !ownBreak.has(normSlot(sl))).map(normSlot).filter(keep).sort((a, b) => sortKey(a, shift) - sortKey(b, shift)); // 737: within
       let run = null;
       slots.forEach(sl => {
         if(run && sortKey(sl, shift) - sortKey(run.last, shift) === SLOT_IV){ run.last = sl; return; }
@@ -7056,17 +7059,34 @@ async function _boarderBlocks722(unit, rows, dt, shift, bnBreaks){
       const hrs = Number(s.Hours || 0), st = String(s.StartTime || '').replace(/[:.]/g, '').padStart(4, '0');
       const part = !!s.StartTime && hrs > 0 && hrs < 12;
       const from = part ? st : (shift === 'Noc' ? '2030' : '0830');
-      blocks.push({ name, from, last: from, to: part ? addMinHHMM(from, Math.round(hrs * 60)) : (shift === 'Noc' ? '0830' : '2030') });
+      const to = part ? addMinHHMM(from, Math.round(hrs * 60)) : (shift === 'Noc' ? '0830' : '2030');
+      if(typeof within === 'function'){ // 737: an undealt opposite row shows only the part of its window inside the overlap
+        const win = _slotsFrom(_slotCfg()[shift === 'Noc' ? 'Noc' : 'Day'].first).filter(sl => sortKey(sl, shift) >= sortKey(from, shift) && sortKey(sl, shift) < sortKey(to, shift) && keep(sl));
+        if(win.length) blocks.push({ name, from: win[0], last: win[win.length - 1], to: addMinHHMM(win[win.length - 1], SLOT_IV) });
+      } else blocks.push({ name, from, last: from, to });
     }
   });
   blocks.forEach(b => { b.k = sortKey(b.from, shift); });
   blocks.sort((a, b) => a.k - b.k);
   return blocks;
 }
-async function _sgBoarders710(rows, dt, shift, bnBreaks){
+// Build 737: the opposite shift's blocks for a boarder area, cut to the overlap window the VIEWING shift's staff are covered in
+// (Noc staff: the Day nurse's 6:30–8:00 PM; Day staff: the Noc nurse's 6:30–8:00 AM, 8:15 on weekends — getOverlapRange), re-keyed
+// into the viewing shift's order so they sort ahead of its own blocks. Same rule the regular slot list has had (getSlotOwnerShift).
+async function _boarderOverlapBlocks737(unit, oppRows, oppDt, oppShift, viewingShift, bnBreaks){
+  const blocks = await _boarderBlocks722(unit, oppRows, oppDt, oppShift, bnBreaks, sl => isOverlapSlot(sl, viewingShift));
+  blocks.forEach(b => { b.k = sortKey(b.from, viewingShift); b.opp = true; });
+  return blocks;
+}
+async function _boarderBlocksAll737(unit, rows, dt, shift, bnBreaks, oppRows, oppDt, oppShift){
+  const own = await _boarderBlocks722(unit, rows, dt, shift, bnBreaks);
+  const opp = (oppRows && oppRows.length) ? await _boarderOverlapBlocks737(unit, oppRows, oppDt, oppShift, shift, bnBreaks) : [];
+  return [...opp, ...own].sort((a, b) => a.k - b.k);
+}
+async function _sgBoarders710(rows, dt, shift, bnBreaks, oppRows, oppDt, oppShift){
   const banner = document.getElementById('coverageBanner'), meta = document.getElementById('slotsMeta'), list = document.getElementById('slotsList');
   const label = unitLabel708(S.unit);
-  const blocks = await _boarderBlocks722(S.unit, rows, dt, shift, bnBreaks); // Build 722: shared with the Coverage tab
+  const blocks = await _boarderBlocksAll737(S.unit, rows, dt, shift, bnBreaks, oppRows, oppDt, oppShift); // Build 722: shared with the Coverage tab · 737: + the opposite nurse's overlap
   if(banner){
     banner.style.display = 'block';
     if(blocks.length){
@@ -8789,7 +8809,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     });
     if(isBoarderUnit(S.unit)){ // Build 710: a boarder area — the Break Nurse's block(s), nothing to claim
       if(_ep317 !== _slotLoadEpoch) return;
-      await _sgBoarders710(coveringForDisplay, dt, shift, allBNBreaks); // Build 719: the nurses' own breaks split the blocks
+      await _sgBoarders710(coveringForDisplay, dt, shift, allBNBreaks, oppScheds.filter(s => s.Status !== 'inactive'), oppSchedDt, oppShift); // Build 719: the nurses' own breaks split the blocks · 737: the opposite shift's overlap too
       if(_ep317 !== _slotLoadEpoch) return;
       loader.style.display = 'none';
       return;
@@ -13898,14 +13918,16 @@ function _summNoteCoverage(elId, dt, shift, scheds){
 // Build 735 (Tomas's screenshot, Dec 6 4:33 AM — the line sat INSIDE the Filter by Unit card): the Boarders blocks are part of the
 // BOARD now, rendered with it (both live boards and Look Back), under the stats line. unit = 'All' → every open, covered area;
 // a boarder unit → that area alone; a floor unit → nothing. The blocks are Sign Up's (the dealt runs, split around the nurse's own breaks).
-async function _summBoardersHtml735(dt, shift, scheds, bnBreaks, unit){
-  const rows = (scheds || []).filter(r => r.Status !== 'inactive');
+async function _summBoardersHtml735(dt, shift, scheds, bnBreaks, unit, oppScheds, oppDt, oppShift){
+  const rows = (scheds || []).filter(r => r.Status !== 'inactive'), oppRows = (oppScheds || []).filter(r => r.Status !== 'inactive');
   const want = unit === 'All' ? BOARDER_UNITS : (isBoarderUnit(unit) ? [unit] : []);
-  const open = want.filter(u => isUnitOpenForShift(u, dt, shift) && rows.some(r => unitCoveredBy(r, u, dt, shift)));
+  const heldOpp = u => oppRows.some(r => { try { return JSON.parse(r.Units || '[]').includes(u); } catch(e){ return false; } }); // 737: the opposite nurse's overlap counts as coverage of the area
+  const open = want.filter(u => isUnitOpenForShift(u, dt, shift) && (rows.some(r => unitCoveredBy(r, u, dt, shift)) || heldOpp(u)));
   if(!open.length) return '';
   const parts = [];
   for(const u of open){
-    const blocks = await _boarderBlocks722(u, rows, dt, shift, bnBreaks);
+    const blocks = await _boarderBlocksAll737(u, rows, dt, shift, bnBreaks, oppRows, oppDt, oppShift); // 737
+    if(!blocks.length) continue;
     const byName = new Map(); blocks.forEach(b => { if(!byName.has(b.name)) byName.set(b.name, []); byName.get(b.name).push(`${fmt12(b.from)} – ${fmt12(b.to)}`); });
     const who = [...byName.entries()].map(([n, bs]) => `${escHTML(n)} ${escHTML(bs.join(' · '))}`).join(' / ');
     parts.push(`<div style="margin-top:2px"><strong style="color:var(--text)">${escHTML(unitLabel708(u))}</strong> — ${who}</div>`);
@@ -13989,7 +14011,7 @@ async function _loadSummaryInner(mySeq, ctx){
     _summNoteCoverage(el.id, dt, shift, scheds); // Build 579: tint the filter pills for what this board shows
     const bookings = reconcileBookings(bookingsRaw);
     const oppBookings = reconcileBookings(oppBookingsRaw);
-    let _boardersHtml = ''; try { _boardersHtml = await _summBoardersHtml735(dt, shift, scheds, bookings, unit); } catch(e){} // Build 735 (was 722's line under the filter)
+    let _boardersHtml = ''; try { _boardersHtml = await _summBoardersHtml735(dt, shift, scheds, [...bookings, ...oppBookings], unit, oppScheds, oppDt, oppShift); } catch(e){} // Build 735 (was 722's line under the filter) · 737: + the opposite shift's overlap
     if(mySeq !== _summaryRenderSeq) return;
 
     // Warm rotation cache for all active BNs so slot-level attribution works
