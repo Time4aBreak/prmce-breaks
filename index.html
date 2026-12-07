@@ -1864,8 +1864,8 @@ function _rampShiftDate(shift){
   const now = new Date();
   if(shift === 'Day') return today();
   if(now.getHours() * 60 + now.getMinutes() < 390){
-    const d = new Date(now.getTime() - 86400000);
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12); // Build 744 (review row, DST): the calendar day before, not "24 h ago" — at 00:20 on the fall-back night 24 h ago is the day before THAT
+    return localDate(d);
   }
   return today();
 }
@@ -2660,7 +2660,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-07-743'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-08-744'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -11408,7 +11408,7 @@ async function claimSlot(slotTime, silent=false, slotShiftOverride=null, prefetc
     // Prevents network-slow tap-retry from creating duplicate rows.
     const _inFlightKey = `${_unit}|${slotTime}|${slotShift}|${nurseExt}|${coveredBy||''}`; // Build 284: two BNs' same-time rows are distinct claims
     if(_claimsInFlight.has(_inFlightKey)){
-      if(!silent){ toast(`${fmt12(slotTime)} is being claimed by someone else right now — try another slot.`, true); }
+      if(!silent){ toast(`${fmt12(slotTime)} is still being saved — one moment.`, true); } // Build 744 (review row): this guard is the SAME device's second tap, not another nurse
       return 'duplicate-in-flight';
     }
     const _row = {
@@ -11705,8 +11705,17 @@ async function removeAssignment(id){
       const decisions = await promptBookingDecisions({ removedUnitsWithBookings: Object.entries(byU).map(([unit, bookings]) => ({ unit, bookings })), outgoingBN: s.BreakNurseName, date: d, shift: s.ShiftType, allScheds: shiftScheds, allBookings: bk, noKeep: true });
       if(!decisions){ loadAssignments(); return false; }
       showBusy(`Removing ${who} assignment…`);
-      for(const b of (decisions.bookingsToCancel || [])){ try { await spDel(LISTS.bookings, b.Id); } catch(e){ console.warn('cancel failed', b.Id, e && e.message); } }
-      for(const t of (decisions.transfers || [])){ try { await spPatch(LISTS.bookings, t.booking.Id, { CreatedBy: t.targetBN, CoveredBy: t.targetBN }); } catch(e){ console.warn('transfer failed', t.booking && t.booking.Id, e && e.message); } }
+      // Build 744 (review row "removing an assignment deletes rows even if cancelling bookings failed"): a cancel or transfer
+      // that fails STOPS the removal — the shift rows stay, the nurse keeps her claim, and the toast says which. Before this
+      // the loops warned to the console and the delete went ahead, stranding a booked break on a shift that no longer existed.
+      const _failed744 = [];
+      for(const b of (decisions.bookingsToCancel || [])){ try { await spDel(LISTS.bookings, b.Id); } catch(e){ console.warn('cancel failed', b.Id, e && e.message); _failed744.push(`${fmt12(b.SlotTime)} ${bareName(b.NurseName)}`); } }
+      for(const t of (decisions.transfers || [])){ try { await spPatch(LISTS.bookings, t.booking.Id, { CreatedBy: t.targetBN, CoveredBy: t.targetBN }); } catch(e){ console.warn('transfer failed', t.booking && t.booking.Id, e && e.message); _failed744.push(`${fmt12(t.booking.SlotTime)} ${bareName(t.booking.NurseName)}`); } }
+      if(_failed744.length){
+        hideBusy();
+        toast(`${_failed744.length === 1 ? 'A break' : _failed744.length + ' breaks'} could not be ${decisions.transfers && decisions.transfers.length ? 'moved or cancelled' : 'cancelled'} (${_failed744.join(', ')}) — the shift was NOT removed. Try again.`, true, 12000);
+        loadAssignments(); return false;
+      }
       // Build 508 (found on the Transfer witness, Sep 23): the Edit dialog's transfer PINS the unit into the
       // receiver's rotation at that slot (13270s, Build 373/374 rationale) so Sign Up stops offering her other
       // unit at that time; 485's commit only patched the claim. Same pin, grouped per receiver.
@@ -21446,8 +21455,8 @@ function _coverageCountsFrom(scheds, shift){
     const _openDaysOf = (probeUnit) => {
       let open = 0;
       for(let k = 0; k < _totalDays; k++){
-        const d = new Date(_now.getTime() - k * 86400000);
-        const probe = new Date(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${shift === 'Day' ? '12:00' : '22:00'}:00`);
+        const d = new Date(_now.getFullYear(), _now.getMonth(), _now.getDate() - k, 12); // Build 744: k calendar days back (DST-proof), noon-anchored
+        const probe = new Date(`${localDate(d)}T${shift === 'Day' ? '12:00' : '22:00'}:00`);
         if(isUnitOpenAt(probeUnit, probe)) open++;
       }
       return open;
@@ -21496,7 +21505,7 @@ async function getUnitCoverageCounts(shift){
       try {
         const scheds = await spGet(LISTS.schedule, `ShiftDate ge '${coverageCountsCutoff()}'`);
         primeCoverageCounts(scheds);
-      } catch(e) { primeCoverageCounts([]); /* zeros on error, as before */ }
+      } catch(e) { primeCoverageCounts([]); console.warn('[coverage counts] 90-day read failed — this deal runs without history (zeros until the next deal clears the cache):', (e && e.message) || e); } // Build 744 (review row): named, not silent; the fail-open deal itself is by design
     })().finally(() => { _coverageCountsInflight = null; });
   }
   await _coverageCountsInflight;
