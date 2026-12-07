@@ -2660,7 +2660,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-06-735'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-06-736'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -5244,7 +5244,7 @@ async function commitUnitChange(){
           });
           let _cands = _subPool717(_rem717)
             .filter(u => u !== unit && !_rem717.includes(u)
-              && !_coveredByOthers.has(u) && isUnitOpenForShiftEffective(u, i.date, i.shift));
+              && !_coveredByOthers.has(u) && _poolOpen736(u, i.date, i.shift)); // 736
           if(suggested && !_cands.includes(suggested)) _cands.push(suggested); // the same pool — kept as a seatbelt
           _cands.sort((a, b) => ((_mergedCounts[a] || 0) - (_mergedCounts[b] || 0)));
           // Build 230 (verb sweep, 2026-07-10): the pre-picker hideBusy is
@@ -5558,8 +5558,8 @@ async function promptReassignBN(impact, opts = {}){ // Build 717: opts {held: Se
     // else holds this shift, least-covered first; the first wears the ★.
     const _held = opts.held || new Set(), _counts = opts.counts || {};
     const _covOf = u => (u === '3C' || u === '4C') ? (_counts['C_PAIR'] || 0) : (_counts[u] || 0);
-    const ALL_UNITS = UNITS
-      .filter(u => u !== closingUnit && !_held.has(u) && isUnitOpenForShiftEffective(u, impact.date, impact.shift))
+    const ALL_UNITS = _POOL736 // 736: 6S / 7S too, when open and unheld
+      .filter(u => u !== closingUnit && !_held.has(u) && _poolOpen736(u, impact.date, impact.shift))
       .sort((a, b) => (_covOf(a) - _covOf(b)) || a.localeCompare(b));
     // Build 718 (live, Dec 4 11:30 PM): the "★ suggested" pill wrapped to two lines inside the 80-px grid cell and sat on the next box —
     // a plain ★ after the code, nothing that can wrap; the title attribute carries the word.
@@ -11846,9 +11846,14 @@ function getUnitWing(unit){
 //
 // Returns: substitute unit name (e.g. '3A') or null.
 // Build 717: the substitute pool for a BN whose remaining units (this shift, the closing one removed, C_PAIR expanded) are given
+// Build 736 (Tomas, Dec 6 8:18 AM: "6S/7S can be offered as substitute if uncovered and unpaused"): the South boarder floors join
+// the pool — they are D wing (711) — and every picker's "open" test goes through _poolOpen736 so a boarder floor is judged by the
+// 714 shift rule, not the floor units' clock rule. The pods stay out (no neighbours). "Uncovered" was already each picker's own filter.
+const _POOL736 = [...UNITS, '6S', '7S'];
+function _poolOpen736(u, dt, shift){ return isBoarderUnit(u) ? isUnitOpenForShift(u, dt, shift) : isUnitOpenForShiftEffective(u, dt, shift); }
 function _subPool717(remainingUnits){
   const wings = new Set((remainingUnits || []).map(getUnitWing).filter(w => w === 'A' || w === 'D'));
-  return wings.size ? UNITS.filter(u => wings.has(getUnitWing(u))) : [...UNITS];
+  return wings.size ? _POOL736.filter(u => wings.has(getUnitWing(u))) : [..._POOL736];
 }
 function findSubstituteUnit(bnName, closedUnit, date, shift, allScheds, asOf=null, coverageCounts={}){
   // Build set of units already covered by OTHER active BNs on this shift
@@ -11887,7 +11892,7 @@ function findSubstituteUnit(bnName, closedUnit, date, shift, allScheds, asOf=nul
   // Build 717 (Tomas, Dec 4 2:50 PM, ED Pod 100 closing on Tinsley's 8N/8S row and the picker offering nothing): the pool is where
   // the BN already IS, not where the closing unit was — the wing of the BN's OTHER units this shift; a BN with nothing else gets
   // every unit. No cross-wing fallback (the admin adds anything else from Edit). Same pool as the close picker and Unit Swap.
-  const isOpen = (u) => asOf ? isUnitOpenAt(u, asOf) : isUnitOpenForShift(u, date, shift);
+  const isOpen = (u) => isBoarderUnit(u) ? isUnitOpenForShift(u, date, shift) : (asOf ? isUnitOpenAt(u, asOf) : isUnitOpenForShift(u, date, shift)); // 736: a boarder floor by the 714 shift rule
   const candidates = _subPool717([...thisBNExistingUnits]).filter(u =>
     u !== closedUnit &&
     !otherBNsUnits.has(u) &&
@@ -20192,7 +20197,7 @@ async function bnUnitSwap(){
     try { JSON.parse(r.Units || '[]').forEach(u => { if(u === 'C_PAIR'){ heldByOthers.add('3C'); heldByOthers.add('4C'); } else heldByOthers.add(u); }); } catch(e){} });
   // Build 711: a boarder area swaps like any unit; Build 717: the pool is the wing of the BN's other units (every unit when none) — _subPool717
   let cands = _subPool717(_rem717)
-    .filter(u => u !== unit && !unitSet.has(u) && !heldByOthers.has(u) && isUnitOpenForShiftEffective(u, dt, shift));
+    .filter(u => u !== unit && !unitSet.has(u) && !heldByOthers.has(u) && _poolOpen736(u, dt, shift)); // 736
   if(suggested && suggested !== unit && !unitSet.has(suggested) && !cands.includes(suggested)) cands.push(suggested);
   cands.sort((a, b) => ((counts[a] || 0) - (counts[b] || 0)));
   const choice = await promptSubstitutePicker(unit, BNS.name, dt, shift, cands, suggested, {
