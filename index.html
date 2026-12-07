@@ -2660,7 +2660,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-06-741'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-07-742'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -21185,11 +21185,13 @@ function _xlsxBlob(sheetName, cells, colWidths, freeze, zoom){
 }
 function rptBreakRNStatsXLSX(){
   const T = window._rptTallyData; if(!T) return;
-  const U = ['3A','3C','4C','4A','5A','6A','7A','6N','7N','8N','8S','9N','9S','10N','10S'];
-  const HDR = ['3A','3C/FP','4C','4A','5A','6A','7A','6N','7N','8N','8S','9N','9S','10N','10S'];
+  // Build 742 (Tomas, Dec 7 12:30 AM: "the excel export did not include boarder areas"): the four areas follow 10S in both shift
+  // blocks — 6S · 7S · Pod 100 · Pod 200 — so the workbook is 19 unit columns per shift now; every other column is derived below.
+  const U = ['3A','3C','4C','4A','5A','6A','7A','6N','7N','8N','8S','9N','9S','10N','10S', ...BOARDER_UNITS];
+  const HDR = ['3A','3C/FP','4C','4A','5A','6A','7A','6N','7N','8N','8S','9N','9S','10N','10S', ...BOARDER_UNITS.map(unitLabel708)];
   const DOW = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   const col = i => { let s = ''; i += 1; while(i > 0){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-  const dayC0 = 2, dayC1 = dayC0 + 14, totDay = dayC1 + 2, nocD = totDay + 1, nocC0 = nocD + 2, nocC1 = nocC0 + 14, totNoc = nocC1 + 2, tot24 = totNoc + 3;
+  const dayC0 = 2, dayC1 = dayC0 + U.length - 1, totDay = dayC1 + 2, nocD = totDay + 1, nocC0 = nocD + 2, nocC1 = nocC0 + U.length - 1, totNoc = nocC1 + 2, tot24 = totNoc + 3; // 742: from U.length
   const S = _XLSX_STYLES; const tone = n => n >= 4 ? 4 : n; // 1/2/3/4+
   const cells = {};
   const put = (c, r, v, t, st, cv) => { if(v === undefined || v === null || v === '') return; cells[`${col(c)}${r + 1}`] = { v, t: t || 's', s: st || 0, cv }; }; // 596: cv = cached value for a formula
@@ -21226,6 +21228,7 @@ function rptBreakRNStatsXLSX(){
   });
   const widths = []; for(let c = 0; c <= tot24; c++) widths[c] = 4.6;
   widths[0] = 9.5; widths[1] = 10; widths[totDay - 1] = 9; widths[nocD] = 9.5; widths[nocD + 1] = 10; widths[totNoc - 1] = 10; widths[tot24 - 1] = 10.5; widths[totDay] = 5.5; widths[totNoc] = 5.5; widths[tot24] = 5.5;
+  U.forEach((u, j) => { if(isBoarderUnit(u) && unitLabel708(u).length > 3){ widths[dayC0 + j] = 7.2; widths[nocC0 + j] = 7.2; } }); // 742: "Pod 100" needs the room
   const blob = _xlsxBlob('Break RN Stats', cells, widths, { x: 2, y: 2 }, 80);
   // Build 726 (the Nov 20 review's iPhone row): the object URL used to be revoked on the same tick as the click — Safari on iOS
   // starts the download after the tick, so the file could come down empty or not at all. The anchor goes into the document
