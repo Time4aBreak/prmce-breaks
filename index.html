@@ -2677,7 +2677,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-752'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-753'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10081,7 +10081,10 @@ function togglePending(slotTime, slotShift, bn, srcDt){
 let _nudgeOpen748 = false;
 let _slid749 = false; // Build 749 (Tomas: "a thank you for filling the gap if they select the slide"): set when a slide is taken, read by the success toast
 function _loneGapPlan748(){
-  if(S.shift === 'Other' || !_slotRenderCache || S.pendingCancels.size || S.pendingTransfers.size || !S.pendingClaims.size) return null;
+  // Build 753 (Tomas: "could it be because i had other slots cancelled when submitting" — yes): cancels and transfers no longer
+  // stand the nudge down. A slot whose cancel is staged counts as OPEN (it will be, on submit) but is never a slide target;
+  // a transferred slot stays taken; the run is the claims alone.
+  if(S.shift === 'Other' || !_slotRenderCache || !S.pendingClaims.size) return null;
   if(!_gapNudgeOn(S.shift)) return null; // Build 751: the per-shift setting
   const { future, bMap, bnBreaks, shift } = _slotRenderCache;
   if(shift !== S.shift) return null;
@@ -10091,7 +10094,8 @@ function _loneGapPlan748(){
   if(picks.some(p => p.shift !== shift || p.dt || !idx.has(p.time) || (_slotStreams[p.time] && _slotStreams[p.time].length > 1))) return null;
   const bn = picks[0].bn; if(picks.some(p => p.bn !== bn)) return null;
   const run = picks.map(p => idx.get(p.time)).sort((a, b) => a - b);
-  const openAt = i => i >= 0 && i < grid.length && future.includes(grid[i]) && !bMap[grid[i]] && !bnBreaks.has(grid[i]) && !S.pendingClaims.has(_claimKey(grid[i], null, bn))
+  const cancelStaged = i => !!(bMap[grid[i]] && S.pendingCancels.has(bMap[grid[i]].Id)); // 753
+  const openAt = i => i >= 0 && i < grid.length && future.includes(grid[i]) && (!bMap[grid[i]] || cancelStaged(i)) && !bnBreaks.has(grid[i]) && !S.pendingClaims.has(_claimKey(grid[i], null, bn))
     && !(_slotStreams[grid[i]] && _slotStreams[grid[i]].length > 1);
   if(run.some((v, j) => j && v !== run[j - 1] + 1)){
     // Build 750 (Tomas, a 1:35/1:55/2:35 pick: "should it allow this with no slide?" → A, tell, don't fix): picks that are not
@@ -10131,6 +10135,7 @@ function _loneGapPlan748(){
   for(const d of [-1, 1]){
     const moved = run.map(i => i + d);
     if(moved[0] < lo || moved[moved.length - 1] > hi) continue;
+    if(moved.some(i => cancelStaged(i))) continue; // 753: never slide onto a slot this submit is cancelling
     if(loneAfter(new Set(moved)).length === 0) slides.push(moved);
   }
   if(!slides.length) return null;
