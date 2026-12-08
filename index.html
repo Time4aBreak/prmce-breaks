@@ -2677,7 +2677,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-754'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-755'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9614,7 +9614,6 @@ async function _loadSlotsCore(silent=false, opts={}){
         : (_slotBs.find(b => b.CoveredBy === _st.raw) || (_sIdx === 0 ? _slotBs.find(b => !b.CoveredBy) : null) || null);
       const isMine = booking && booking.NurseName===nurseName && nurseName;
       const isTaken= booking && !isMine;
-      const isOtherShiftClaim = isTaken && (booking.IsOtherShift === 1 || booking.IsOtherShift === '1');
 
       // Build 346 (Tomas's catch): the window is PER-DATE — each viewed
       // date's rows gate on that date's own configured open moment. The
@@ -9662,10 +9661,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       } else if(isPending){
         rowStyle  = 'border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-mid)';
         timeStyle = 'color:var(--teal-dk);font-weight:700';
-      } else if(isOtherShiftClaim){
-        rowStyle  = 'background:#fff5f5;border-color:#f5c0c0';
-        timeStyle = 'color:var(--red)';
-      } else {
+      } else { // Build 755 (Tomas: "I don't think the red is necessary, it can be consistent with the rest"): an Other-shift claim paints like any taken row
         rowStyle = '';
         timeStyle = '';
       }
@@ -9680,9 +9676,6 @@ async function _loadSlotsCore(silent=false, opts={}){
         nameCellHtml = formatNurse(booking.NurseName);
       } else if(isPending){
         nameCellHtml = '\u2713 Selected';
-      } else if(isOtherShiftClaim){
-        const _klO = !LOCK_RE.test(parseNurse(booking.NurseName).key); // Build 591: the keyless note on an other-shift row too
-        nameCellHtml = `${formatNurse(booking.NurseName)} ⚠${_klO ? ` <span style="color:var(--muted);font-size:.78rem">· Call ${escHTML(_st.disp || _slotBNMap[slot] || 'your break nurse')} to cancel or transfer</span>` : ''}`;
       } else if(booking){
         // Build 563: a row made FOR this nurse (transfer / the BN's + Log) carries no code — it isn't hers to manage here
         const _kl = !LOCK_RE.test(parseNurse(booking.NurseName).key); // Build 564: shown to everyone; a pre-Vocera 5-digit key counts as keyless too
@@ -10279,7 +10272,6 @@ function _renderSingleSlotRow(slot){
     : (_slotBs.find(b => b.CoveredBy === _st.raw) || (_sIdx === 0 ? _slotBs.find(b => !b.CoveredBy) : null) || null);
   const isMine  = booking && booking.NurseName === nurseName && nurseName;
   const isTaken = booking && !isMine;
-  const isOtherShiftClaim = isTaken && (booking.IsOtherShift === 1 || booking.IsOtherShift === '1');
   const isPending = S.pendingClaims.has(_claimKey(slot, null, _st.raw));
   // Owned-slot staging state lookups (only meaningful when isMine)
   const myBookingId   = isMine ? booking.Id : null;
@@ -10302,11 +10294,9 @@ function _renderSingleSlotRow(slot){
   if(isCancelStaged)        rowStyle = 'background:#fff5f5;border-color:#f5c0c0;opacity:0.7';
   else if(isTransferStaged) rowStyle = 'background:#fff8eb;border-color:#f3d68a';
   else if(isPending)        rowStyle = 'border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-mid)';
-  else if(isOtherShiftClaim) rowStyle = 'background:#fff5f5;border-color:#f5c0c0';
   const timeStyle = isCancelStaged ? 'color:var(--muted);text-decoration:line-through'
                   : isTransferStaged ? 'color:#a06a00;font-weight:700'
-                  : isPending ? 'color:var(--teal-dk);font-weight:700'
-                  : isOtherShiftClaim ? 'color:var(--red)' : '';
+                  : isPending ? 'color:var(--teal-dk);font-weight:700' : ''; // 755: no red for an Other-shift claim
   // Slot-name middle column content
   let nameCell;
   if(isCancelStaged){
@@ -10318,9 +10308,6 @@ function _renderSingleSlotRow(slot){
     nameCell = formatNurse(booking.NurseName);
   } else if(isPending){
     nameCell = '\u2713 Selected';
-  } else if(isOtherShiftClaim){
-    const _klO = !LOCK_RE.test(parseNurse(booking.NurseName).key); // Build 591
-    nameCell = `${formatNurse(booking.NurseName)} ⚠${_klO ? ` <span style="color:var(--muted);font-size:.78rem">· Call ${escHTML(_st.disp || 'your break nurse')} to cancel or transfer</span>` : ''}`;
   } else if(booking){
     const _klM = !LOCK_RE.test(parseNurse(booking.NurseName).key); // Build 591: the mirror paints the 563/564 note too
     nameCell = _klM ? `${formatNurse(booking.NurseName)} <span style="color:var(--muted);font-size:.78rem">· Call ${escHTML(_st.disp || 'your break nurse')} to cancel or transfer</span>` : formatNurse(booking.NurseName);
