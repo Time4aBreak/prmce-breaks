@@ -1,4 +1,4 @@
-     <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
@@ -2655,7 +2655,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-08-747'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-748'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10045,6 +10045,95 @@ function togglePending(slotTime, slotShift, bn, srcDt){
   }
 }
 
+// ── Build 748 (Tomas, Dec 8: "What can we do to discourage staff from leaving single slot gaps … for instance, leaving 0915"):
+// the lone-slot nudge at Submit. A slot is OPEN when this unit offers it and nobody holds it; it is LONE when neither of its
+// time-neighbours (the shift's 20-minute grid — a slot the unit does not offer, a taken slot, the past, a BN break or a wall are
+// all "not open") is open. If the picks form one consecutive run and leave a lone open slot in their stretch, the dialog offers
+// the same run slid one slot earlier and/or later — ONLY a slide after which every open slot left in the stretch sits in a run
+// of two or more (Tomas: "options that will leave open at least a 2 slot run"). No such slide → nothing fires (a two-slot pick in
+// a three-slot stretch strands one wherever it goes; telling the nurse would be a dead end). Picks that are not one run, picks
+// with cancels/transfers staged, the Other view, overlap rows and multi-stream slots are out of scope. "Keep" and "Take …
+// instead" both go on to submit; the dialog has no dismiss. Tomas: "let's try it but I might revert" — one function, one call.
+let _nudgeOpen748 = false;
+function _loneGapPlan748(){
+  if(S.shift === 'Other' || !_slotRenderCache || S.pendingCancels.size || S.pendingTransfers.size || !S.pendingClaims.size) return null;
+  const { future, bMap, bnBreaks, shift } = _slotRenderCache;
+  if(shift !== S.shift) return null;
+  const grid = generateSlots(shift);
+  const idx = new Map(grid.map((t, i) => [t, i]));
+  const picks = [...S.pendingClaims].map(k => ({ k, ...(_parseClaimKey(k)) }));
+  if(picks.some(p => p.shift !== shift || p.dt || !idx.has(p.time) || (_slotStreams[p.time] && _slotStreams[p.time].length > 1))) return null;
+  const bn = picks[0].bn; if(picks.some(p => p.bn !== bn)) return null;
+  const run = picks.map(p => idx.get(p.time)).sort((a, b) => a - b);
+  if(run.some((v, j) => j && v !== run[j - 1] + 1)) return null; // one consecutive run only
+  const openAt = i => i >= 0 && i < grid.length && future.includes(grid[i]) && !bMap[grid[i]] && !bnBreaks.has(grid[i]) && !S.pendingClaims.has(_claimKey(grid[i], null, bn))
+    && !(_slotStreams[grid[i]] && _slotStreams[grid[i]].length > 1);
+  // the stretch: the run plus every open slot contiguous with it on either side
+  let lo = run[0], hi = run[run.length - 1];
+  while(openAt(lo - 1)) lo--;
+  while(openAt(hi + 1)) hi++;
+  const runSet = new Set(run);
+  const loneAfter = place => { // lone open slots in the stretch once the run sits at `place` (a Set of indexes)
+    const open = i => i >= lo && i <= hi && !place.has(i);
+    const lone = [];
+    for(let i = lo; i <= hi; i++) if(open(i) && !open(i - 1) && !open(i + 1)) lone.push(i);
+    return lone;
+  };
+  const lone0 = loneAfter(runSet);
+  if(!lone0.length) return null;
+  const slides = [];
+  for(const d of [-1, 1]){
+    const moved = run.map(i => i + d);
+    if(moved[0] < lo || moved[moved.length - 1] > hi) continue;
+    if(loneAfter(new Set(moved)).length === 0) slides.push(moved);
+  }
+  if(!slides.length) return null;
+  return { bn, grid, run, lone: lone0, slides };
+}
+function _loneGapNudge748(){
+  const plan = _loneGapPlan748();
+  if(!plan) return Promise.resolve();
+  const { bn, grid, run, lone, slides } = plan;
+  const span = ix => ix.length === 1 ? fmt12(grid[ix[0]]) : `${fmt12(grid[ix[0]])}–${fmt12(grid[ix[ix.length - 1]])}`;
+  const loneTxt = lone.map(i => fmt12(grid[i])).join(' and ');
+  return new Promise(resolve => {
+    _nudgeOpen748 = true;
+    const modal = document.getElementById('customConfirmModal');
+    const msgEl = document.getElementById('customConfirmMsg');
+    const okBtn = document.getElementById('customConfirmOk');
+    const cancelBtn = document.getElementById('customConfirmCancel');
+    msgEl.innerHTML = `<div style="font-size:.95rem;font-weight:700;margin-bottom:6px">${run.length === 1 ? 'This leaves' : 'These leave'} ${escHTML(loneTxt)} on ${lone.length === 1 ? 'its' : 'their'} own.</div>` +
+      `<div style="color:var(--muted)">Single slots are less likely to be claimed and leave fewer options for others.</div>`;
+    const btnWrap = cancelBtn.parentNode;
+    [...btnWrap.children].forEach(child => { if(child !== okBtn && child !== cancelBtn) child.remove(); });
+    okBtn.textContent = `Take ${span(slides[0])} instead`; okBtn.className = 'btn btn-primary';
+    cancelBtn.textContent = `Keep ${span(run)}`; cancelBtn.className = 'btn btn-ghost';
+    let altBtn = null;
+    if(slides[1]){
+      altBtn = document.createElement('button'); altBtn.className = 'btn btn-ghost'; altBtn.style.width = '100%';
+      altBtn.textContent = `Take ${span(slides[1])} instead`;
+      btnWrap.insertBefore(altBtn, cancelBtn);
+    }
+    modal.style.display = 'flex';
+    const cleanup = moved => {
+      modal.style.display = 'none';
+      okBtn.onclick = null; cancelBtn.onclick = null;
+      if(altBtn){ altBtn.onclick = null; altBtn.remove(); }
+      _nudgeOpen748 = false;
+      if(moved){
+        run.forEach(i => S.pendingClaims.delete(_claimKey(grid[i], null, bn)));
+        moved.forEach(i => S.pendingClaims.add(_claimKey(grid[i], null, bn)));
+        updateSubmitBar();
+        [...new Set([...run, ...moved])].forEach(i => _updateSlotRow(grid[i]));
+      }
+      resolve();
+    };
+    okBtn.onclick = () => cleanup(slides[0]);
+    cancelBtn.onclick = () => cleanup(null);
+    if(altBtn) altBtn.onclick = () => cleanup(slides[1]);
+  });
+}
+
 // Replace one slot row in-place without rebuilding the rest of the list.
 // Reads from _slotRenderCache for everything the row needs to draw.
 function _updateSlotRow(slot){
@@ -10436,6 +10525,10 @@ async function submitClaims(){
   if(S.pendingClaims.size === 0 && S.pendingCancels.size === 0 && S.pendingTransfers.size === 0){
     return;
   }
+
+  // Build 748: the lone-slot nudge — may slide the picks; both answers go on to submit (a second Submit tap waits it out)
+  if(_nudgeOpen748 || S.submitting) return;
+  await _loneGapNudge748();
 
   // ── Immediate visual feedback BEFORE any async work ──
   // Without this, the button sits idle for ~200-400ms while the pre-fetch
