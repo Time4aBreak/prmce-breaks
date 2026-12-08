@@ -1718,8 +1718,11 @@ async function _gapNudgeSet(sh, on){
   if(_gapNudgeOn(sh) === on) return;
   let cur = null; try { cur = syncedLS.get('gapNudge'); } catch(e){}
   const next = Object.assign({ Day: true, Noc: true }, (cur && typeof cur === 'object') ? cur : {}, { [sh]: !!on });
-  try { await syncedLS.set('gapNudge', next); _gapNudgeRepaint751(); toast(`✓ Gap nudge ${on ? 'on' : 'off'} for ${sh}`); }
-  catch(e){ _gapNudgeRepaint751(); toast(`Gap nudge NOT changed (${(e && e.message) || 'network error'})`, true); }
+  // Build 752 (Tomas: "about 3 or 4 second delay for the tap to show up"): syncedLS.set writes this device first, then the
+  // sheet — paint and toast at once; a failed sheet write is queued for retry like every other setting and says so.
+  const write = syncedLS.set('gapNudge', next);
+  _gapNudgeRepaint751(); toast(`✓ Gap nudge ${on ? 'on' : 'off'} for ${sh}`);
+  try { await write; } catch(e){ toast(`Gap nudge ${on ? 'on' : 'off'} for ${sh} — kept on this device, will retry (${(e && e.message) || 'network error'})`, true); }
 }
 function initSlotCard(cfgIn){
   const body = document.getElementById('slotCfgBody'); if(!body) return;
@@ -2674,7 +2677,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-751'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-752'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
