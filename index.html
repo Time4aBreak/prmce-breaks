@@ -2677,7 +2677,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-753'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-754'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10080,74 +10080,86 @@ function togglePending(slotTime, slotShift, bn, srcDt){
 // instead" both go on to submit; the dialog has no dismiss. Tomas: "let's try it but I might revert" — one function, one call.
 let _nudgeOpen748 = false;
 let _slid749 = false; // Build 749 (Tomas: "a thank you for filling the gap if they select the slide"): set when a slide is taken, read by the success toast
+// ── Build 754 (Tomas: "let's do 1, and 2"): the nudge walks the slots THIS VIEW SHOWS, in time order, from either view.
+// (1) the overlap seam — Day staff see the morning overlap (the Noc BN's slots) and Noc staff the evening one; those times live on
+// the other shift's grid, so a submit holding one stood the nudge down and a first-slot pick beside an open 7:55 could read as
+// "alone". (2) the Other view (a non-standard shift: today's Day arm, tonight's Noc arm, one timeline) had no nudge at all.
+// One sequence adapter: {time, sortM, arm, booked, cancelStaged, multi, key, repaint}; adjacent = 20 minutes apart (SLOT_IV).
+function _loneGapItems754(){
+  if(S.shift === 'Other'){
+    const c = _otherSlotRenderCache; if(!c || !Array.isArray(c.entries)) return null;
+    return c.entries.map(e => {
+      const raw = (e.streams && e.streams[0]) ? e.streams[0].raw : '';
+      const bk = (e.bookings || [])[0] || null;
+      return { time: e.time, sortM: e.sortM, arm: e.armShift, multi: (e.streams || []).length > 1 || (e.bookings || []).length > 1,
+        booked: !!bk, cancelStaged: !!(bk && S.pendingCancels.has(bk.Id)), key: _claimKey(e.time, e.armShift, raw, e.srcDt),
+        repaint: () => _updateOtherSlotRow(e.time, e.armShift) };
+    });
+  }
+  const c = _slotRenderCache; if(!c || c.shift !== S.shift) return null;
+  const { future, bMap, bnBreaks, shift } = c;
+  const opp = shift === 'Day' ? 'Noc' : 'Day';
+  const times = [...new Set([...generateSlots(shift), ...generateSlots(opp).filter(t => isOverlapSlot(t, shift))])].sort((x, y) => sortKey(x, shift) - sortKey(y, shift));
+  return times.filter(t => future.includes(t) && !bnBreaks.has(t)).map(t => {
+    const st = _slotStreams[t] || []; const raw = st[0] ? st[0].raw : (_slotRowBN || '');
+    const bk = bMap[t] || null;
+    return { time: t, sortM: sortKey(t, shift), arm: shift, multi: st.length > 1, booked: !!bk, cancelStaged: !!(bk && S.pendingCancels.has(bk.Id)),
+      key: _claimKey(t, null, raw), repaint: () => _updateSlotRow(t) };
+  });
+}
 function _loneGapPlan748(){
-  // Build 753 (Tomas: "could it be because i had other slots cancelled when submitting" — yes): cancels and transfers no longer
-  // stand the nudge down. A slot whose cancel is staged counts as OPEN (it will be, on submit) but is never a slide target;
-  // a transferred slot stays taken; the run is the claims alone.
-  if(S.shift === 'Other' || !_slotRenderCache || !S.pendingClaims.size) return null;
-  if(!_gapNudgeOn(S.shift)) return null; // Build 751: the per-shift setting
-  const { future, bMap, bnBreaks, shift } = _slotRenderCache;
-  if(shift !== S.shift) return null;
-  const grid = generateSlots(shift);
-  const idx = new Map(grid.map((t, i) => [t, i]));
-  const picks = [...S.pendingClaims].map(k => ({ k, ...(_parseClaimKey(k)) }));
-  if(picks.some(p => p.shift !== shift || p.dt || !idx.has(p.time) || (_slotStreams[p.time] && _slotStreams[p.time].length > 1))) return null;
-  const bn = picks[0].bn; if(picks.some(p => p.bn !== bn)) return null;
-  const run = picks.map(p => idx.get(p.time)).sort((a, b) => a - b);
-  const cancelStaged = i => !!(bMap[grid[i]] && S.pendingCancels.has(bMap[grid[i]].Id)); // 753
-  const openAt = i => i >= 0 && i < grid.length && future.includes(grid[i]) && (!bMap[grid[i]] || cancelStaged(i)) && !bnBreaks.has(grid[i]) && !S.pendingClaims.has(_claimKey(grid[i], null, bn))
-    && !(_slotStreams[grid[i]] && _slotStreams[grid[i]].length > 1);
-  if(run.some((v, j) => j && v !== run[j - 1] + 1)){
-    // Build 750 (Tomas, a 1:35/1:55/2:35 pick: "should it allow this with no slide?" → A, tell, don't fix): picks that are not
-    // one run get a NOTICE, no slide — "These leave 1:15 PM, 2:15 PM and 2:55 PM on their own." [Go back] [Keep my picks] —
-    // and only when a different arrangement of the same count in that stretch could leave no lone slot (k picks in a stretch
-    // of k+1 cannot: silent). Each stretch a pick sits in is judged on its own.
-    const pickSet = new Set(run);
-    const availAt = i => pickSet.has(i) || openAt(i);
+  if(!S.pendingClaims.size) return null;
+  const items = _loneGapItems754(); if(!items || !items.length) return null;
+  const keyIdx = new Map(items.map((it, i) => [it.key, i]));
+  const run = [...S.pendingClaims].map(k => keyIdx.get(k));
+  if(run.some(i => i === undefined)) return null; // a pick this view cannot place (stale key) — stand down
+  run.sort((x, y) => x - y);
+  if(run.some(i => items[i].multi)) return null;
+  if(run.some(i => !_gapNudgeOn(items[i].arm))) return null; // Build 751: the per-shift setting (the Other view: the arm the pick is on)
+  const nb = (i, d) => { const j = i + d; if(j < 0 || j >= items.length) return -1; return Math.abs(items[j].sortM - items[i].sortM) === SLOT_IV ? j : -1; }; // a 20-minute neighbour, or a wall
+  const pickSet = new Set(run);
+  const openAt = i => i >= 0 && i < items.length && !items[i].multi && (!items[i].booked || items[i].cancelStaged) && !pickSet.has(i);
+  if(run.some((v, j) => j && nb(run[j - 1], 1) !== v)){
+    // Build 750 (tell, don't fix): picks that are not one run get a NOTICE when a different arrangement of the same count in
+    // that stretch could leave no lone slot; k picks in a stretch of k+1 cannot — silent. Each stretch judged on its own.
+    const availAt = i => i >= 0 && (pickSet.has(i) || openAt(i));
     const seen = new Set(), lone = [];
     for(const p of run){
       if(seen.has(p)) continue;
-      let lo = p, hi = p;
-      while(availAt(lo - 1)) lo--;
-      while(availAt(hi + 1)) hi++;
+      let lo = p, hi = p, j;
+      while((j = nb(lo, -1)) >= 0 && availAt(j)) lo = j;
+      while((j = nb(hi, 1)) >= 0 && availAt(j)) hi = j;
       let k = 0; for(let i = lo; i <= hi; i++) if(pickSet.has(i)){ k++; seen.add(i); }
-      if((hi - lo + 1) - k === 1) continue; // one open slot left whatever the layout — nothing better exists
+      if((hi - lo + 1) - k === 1) continue;
       const open = i => i >= lo && i <= hi && !pickSet.has(i);
       for(let i = lo; i <= hi; i++) if(open(i) && !open(i - 1) && !open(i + 1)) lone.push(i);
     }
     if(!lone.length) return null;
-    return { kind: 'notice', bn, grid, run, lone, slides: [] };
+    return { kind: 'notice', items, run, lone, slides: [] };
   }
-  // the stretch: the run plus every open slot contiguous with it on either side
-  let lo = run[0], hi = run[run.length - 1];
-  while(openAt(lo - 1)) lo--;
-  while(openAt(hi + 1)) hi++;
-  const runSet = new Set(run);
-  const loneAfter = place => { // lone open slots in the stretch once the run sits at `place` (a Set of indexes)
-    const open = i => i >= lo && i <= hi && !place.has(i);
-    const lone = [];
-    for(let i = lo; i <= hi; i++) if(open(i) && !open(i - 1) && !open(i + 1)) lone.push(i);
-    return lone;
-  };
-  const lone0 = loneAfter(runSet);
+  let lo = run[0], hi = run[run.length - 1], j;
+  while((j = nb(lo, -1)) >= 0 && openAt(j)) lo = j;
+  while((j = nb(hi, 1)) >= 0 && openAt(j)) hi = j;
+  const loneAfter = place => { const open = i => i >= lo && i <= hi && !place.has(i); const lone = []; for(let i = lo; i <= hi; i++) if(open(i) && !open(i - 1) && !open(i + 1)) lone.push(i); return lone; };
+  const lone0 = loneAfter(pickSet);
   if(!lone0.length) return null;
   const slides = [];
   for(const d of [-1, 1]){
     const moved = run.map(i => i + d);
-    if(moved[0] < lo || moved[moved.length - 1] > hi) continue;
-    if(moved.some(i => cancelStaged(i))) continue; // 753: never slide onto a slot this submit is cancelling
+    if(moved[0] < lo || moved[moved.length - 1] > hi) continue; // the stretch is contiguous (built with nb), so index steps are 20-minute steps
+    if(moved.some(i => items[i].cancelStaged)) continue; // 753: never slide onto a slot this submit is cancelling
     if(loneAfter(new Set(moved)).length === 0) slides.push(moved);
   }
   if(!slides.length) return null;
-  return { kind: 'slide', bn, grid, run, lone: lone0, slides };
+  return { kind: 'slide', items, run, lone: lone0, slides };
 }
 function _loneGapNudge748(){
   _slid749 = false; // this submit's answer only — a failed submit must not carry the thanks into the next one
   const plan = _loneGapPlan748();
   if(!plan) return Promise.resolve();
-  const { kind, bn, grid, run, lone, slides } = plan;
-  const span = ix => ix.length === 1 ? fmt12(grid[ix[0]]) : `${fmt12(grid[ix[0]])}–${fmt12(grid[ix[ix.length - 1]])}`;
-  const loneNames = lone.map(i => fmt12(grid[i]));
+  const { kind, items, run, lone, slides } = plan;
+  const span = ix => ix.length === 1 ? fmt12(items[ix[0]].time) : `${fmt12(items[ix[0]].time)}–${fmt12(items[ix[ix.length - 1]].time)}`;
+  const loneNames = lone.map(i => fmt12(items[i].time));
   const loneTxt = loneNames.length <= 2 ? loneNames.join(' and ') : `${loneNames.slice(0, -1).join(', ')} and ${loneNames[loneNames.length - 1]}`; // 750: "a, b and c"
   return new Promise(resolve => {
     _nudgeOpen748 = true;
@@ -10176,10 +10188,10 @@ function _loneGapNudge748(){
       _nudgeOpen748 = false;
       _slid749 = !!moved;
       if(moved){
-        run.forEach(i => S.pendingClaims.delete(_claimKey(grid[i], null, bn)));
-        moved.forEach(i => S.pendingClaims.add(_claimKey(grid[i], null, bn)));
+        run.forEach(i => S.pendingClaims.delete(items[i].key));
+        moved.forEach(i => S.pendingClaims.add(items[i].key));
         updateSubmitBar();
-        [...new Set([...run, ...moved])].forEach(i => _updateSlotRow(grid[i]));
+        [...new Set([...run, ...moved])].forEach(i => items[i].repaint());
       }
       resolve(back ? 'back' : undefined);
     };
