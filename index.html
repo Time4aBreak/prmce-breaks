@@ -1522,7 +1522,8 @@ async function warmUnitStatuses(){
       syncedLS.refresh('rampConfig'), // Build 321: reload = current limits (warm never updates an existing key)
       syncedLS.refresh('coverageConfig'), // Build 321
       syncedLS.refresh('acuityConfig'), // Build 430
-      syncedLS.refresh('slotConfig') // Build 668
+      syncedLS.refresh('slotConfig'), // Build 668
+      syncedLS.refresh('gapNudge') // Build 751
     ]);
     migrate3CIntoUnitStatuses();
     try { initRampCard(); initAcuityCard(); initSlotCard(); } catch(e){}
@@ -1703,6 +1704,23 @@ function _slotHuddleNote733(c){ // Build 675's case: the huddle slot is ALSO blo
   const moot = (c.weekdayBlocked || []).filter(t => slots.includes(t) && c.blocked.includes(t));
   return moot.length ? `${moot.map(fmt12).join(', ')} is blocked every day — open its chip for the huddle mornings to apply` : '';
 }
+// ── Build 751 (Tomas, Dec 8: "make this gap function a setting that can be turned on or off rather than revert … a separate
+// toggle for Day and Noc, each by the Early Prime Late totals"): the lone-slot nudge (748/750) per shift. BNState key `gapNudge`
+// = { Day: bool, Noc: bool }; a missing key or shift = ON (nothing changes until someone flips it). Saves on the tap (no Save
+// button), cross-device via syncedLS; staff phones pick a flip up on their next poll tick and Submit reads it at the tap.
+function _gapNudgeOn(sh){ let v = null; try { v = syncedLS.get('gapNudge'); } catch(e){} return !(v && typeof v === 'object' && v[sh] === false); }
+function _gapNudgeToggle751(sh){
+  const on = _gapNudgeOn(sh);
+  return `<span class="gapnudge" data-sh="${sh}" style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted)">Gap nudge <span class="toggle" style="font-size:.78rem"><span class="toggle-opt${on ? ' active' : ''}" onclick="_gapNudgeSet('${sh}', true)">On</span><span class="toggle-opt${on ? '' : ' active'}" onclick="_gapNudgeSet('${sh}', false)">Off</span></span></span>`;
+}
+function _gapNudgeRepaint751(){ document.querySelectorAll('#slotCfgBody .gapnudge').forEach(el => { el.outerHTML = _gapNudgeToggle751(el.dataset.sh); }); }
+async function _gapNudgeSet(sh, on){
+  if(_gapNudgeOn(sh) === on) return;
+  let cur = null; try { cur = syncedLS.get('gapNudge'); } catch(e){}
+  const next = Object.assign({ Day: true, Noc: true }, (cur && typeof cur === 'object') ? cur : {}, { [sh]: !!on });
+  try { await syncedLS.set('gapNudge', next); _gapNudgeRepaint751(); toast(`✓ Gap nudge ${on ? 'on' : 'off'} for ${sh}`); }
+  catch(e){ _gapNudgeRepaint751(); toast(`Gap nudge NOT changed (${(e && e.message) || 'network error'})`, true); }
+}
 function initSlotCard(cfgIn){
   const body = document.getElementById('slotCfgBody'); if(!body) return;
   const cfg = cfgIn || _slotCfg();
@@ -1719,6 +1737,7 @@ function initSlotCard(cfgIn){
       <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:.85rem">
         <label>First slot ${sel(sh, 'first', _SLOT_GRID_FIRST[sh], c.first)}</label>
         <span class="slotsum" data-sh="${sh}" style="font-size:.8rem;color:var(--muted)">${_slotCardSummary(sh, c)}</span>
+        ${_gapNudgeToggle751(sh)}
       </div>
       <div style="font-size:.78rem;color:var(--muted);margin:8px 0 4px">Tap a slot to change it</div>
       <div class="slotchips" data-sh="${sh}" data-early="${c.earlyEnd}" data-prime="${c.primeEnd}">${slots.map(chip).join('')}</div>${huddle}
@@ -2655,7 +2674,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-750'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-751'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4392,6 +4411,7 @@ async function _3CTick(){
       'bnImportedNames',
       'rampConfig', 'coverageConfig', 'acuityConfig', // Build 621: the 321/325 minute heartbeat's keys ride this gated beat
       'slotConfig', // Build 668
+      'gapNudge', // Build 751
       _bn ? `bnDefault_${_bn}_Day` : '', _bn ? `bnDefault_${_bn}_Noc` : ''
     ]);
   } catch{}
@@ -4400,6 +4420,7 @@ async function _3CTick(){
   // live here now, behind the REV_BNState gate, firing only when the key actually changed.
   try {
     if(_changedKeys.some(k => k === 'rampConfig' || k === 'coverageConfig' || k === 'acuityConfig')) refreshRampCardIfChanged();
+    if(_changedKeys.includes('gapNudge')){ try { _gapNudgeRepaint751(); } catch(e){} } // Build 751: the toggles follow another device's flip
     if(_changedKeys.includes('slotConfig')){ // Build 668: the slot list itself moved — every slot view repaints
       try { refreshSlotCardIfChanged(); } catch(e){}
       try { if(S.unit) loadSlots(true); } catch(e){}
@@ -9799,7 +9820,7 @@ async function silentRefreshSlots(){
           `unit3C_${_dt642}_${_sh642}`, 'unit3CDefault', 'unit3CSchedule'
         ])];
       }
-      const _keys642 = [...(_onSignUp ? ['unitStatuses', 'unitSchedules'] : []), 'slotConfig', ..._watch642]; // Build 668: the slot windows ride the staff poll
+      const _keys642 = [...(_onSignUp ? ['unitStatuses', 'unitSchedules'] : []), 'slotConfig', 'gapNudge', ..._watch642]; // Build 668: the slot windows ride the staff poll · 751: the gap-nudge setting too
       if(_keys642.length){
         const _p642 = syncedLS.refreshMany(_keys642).then(_ch => {
           if(_onSignUp) refreshStaffUnitGridIfChanged();
@@ -10058,6 +10079,7 @@ let _nudgeOpen748 = false;
 let _slid749 = false; // Build 749 (Tomas: "a thank you for filling the gap if they select the slide"): set when a slide is taken, read by the success toast
 function _loneGapPlan748(){
   if(S.shift === 'Other' || !_slotRenderCache || S.pendingCancels.size || S.pendingTransfers.size || !S.pendingClaims.size) return null;
+  if(!_gapNudgeOn(S.shift)) return null; // Build 751: the per-shift setting
   const { future, bMap, bnBreaks, shift } = _slotRenderCache;
   if(shift !== S.shift) return null;
   const grid = generateSlots(shift);
@@ -15278,6 +15300,7 @@ async function clearSimData(){
       k === 'bnShiftDefaults' || // Build 422
       k === 'acuityConfig' || // Build 430
       k === 'slotConfig' || // Build 668
+      k === 'gapNudge' || // Build 751
       k === 'portalPw_admin' || k === 'portalPw_bn' || k === 'bnAdminPw' || k === 'bnBnPw'
     ).forEach(k => localStorage.removeItem(k));
   };
