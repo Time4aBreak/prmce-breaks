@@ -2655,7 +2655,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-749'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-750'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10066,9 +10066,29 @@ function _loneGapPlan748(){
   if(picks.some(p => p.shift !== shift || p.dt || !idx.has(p.time) || (_slotStreams[p.time] && _slotStreams[p.time].length > 1))) return null;
   const bn = picks[0].bn; if(picks.some(p => p.bn !== bn)) return null;
   const run = picks.map(p => idx.get(p.time)).sort((a, b) => a - b);
-  if(run.some((v, j) => j && v !== run[j - 1] + 1)) return null; // one consecutive run only
   const openAt = i => i >= 0 && i < grid.length && future.includes(grid[i]) && !bMap[grid[i]] && !bnBreaks.has(grid[i]) && !S.pendingClaims.has(_claimKey(grid[i], null, bn))
     && !(_slotStreams[grid[i]] && _slotStreams[grid[i]].length > 1);
+  if(run.some((v, j) => j && v !== run[j - 1] + 1)){
+    // Build 750 (Tomas, a 1:35/1:55/2:35 pick: "should it allow this with no slide?" → A, tell, don't fix): picks that are not
+    // one run get a NOTICE, no slide — "These leave 1:15 PM, 2:15 PM and 2:55 PM on their own." [Go back] [Keep my picks] —
+    // and only when a different arrangement of the same count in that stretch could leave no lone slot (k picks in a stretch
+    // of k+1 cannot: silent). Each stretch a pick sits in is judged on its own.
+    const pickSet = new Set(run);
+    const availAt = i => pickSet.has(i) || openAt(i);
+    const seen = new Set(), lone = [];
+    for(const p of run){
+      if(seen.has(p)) continue;
+      let lo = p, hi = p;
+      while(availAt(lo - 1)) lo--;
+      while(availAt(hi + 1)) hi++;
+      let k = 0; for(let i = lo; i <= hi; i++) if(pickSet.has(i)){ k++; seen.add(i); }
+      if((hi - lo + 1) - k === 1) continue; // one open slot left whatever the layout — nothing better exists
+      const open = i => i >= lo && i <= hi && !pickSet.has(i);
+      for(let i = lo; i <= hi; i++) if(open(i) && !open(i - 1) && !open(i + 1)) lone.push(i);
+    }
+    if(!lone.length) return null;
+    return { kind: 'notice', bn, grid, run, lone, slides: [] };
+  }
   // the stretch: the run plus every open slot contiguous with it on either side
   let lo = run[0], hi = run[run.length - 1];
   while(openAt(lo - 1)) lo--;
@@ -10089,15 +10109,16 @@ function _loneGapPlan748(){
     if(loneAfter(new Set(moved)).length === 0) slides.push(moved);
   }
   if(!slides.length) return null;
-  return { bn, grid, run, lone: lone0, slides };
+  return { kind: 'slide', bn, grid, run, lone: lone0, slides };
 }
 function _loneGapNudge748(){
   _slid749 = false; // this submit's answer only — a failed submit must not carry the thanks into the next one
   const plan = _loneGapPlan748();
   if(!plan) return Promise.resolve();
-  const { bn, grid, run, lone, slides } = plan;
+  const { kind, bn, grid, run, lone, slides } = plan;
   const span = ix => ix.length === 1 ? fmt12(grid[ix[0]]) : `${fmt12(grid[ix[0]])}–${fmt12(grid[ix[ix.length - 1]])}`;
-  const loneTxt = lone.map(i => fmt12(grid[i])).join(' and ');
+  const loneNames = lone.map(i => fmt12(grid[i]));
+  const loneTxt = loneNames.length <= 2 ? loneNames.join(' and ') : `${loneNames.slice(0, -1).join(', ')} and ${loneNames[loneNames.length - 1]}`; // 750: "a, b and c"
   return new Promise(resolve => {
     _nudgeOpen748 = true;
     const modal = document.getElementById('customConfirmModal');
@@ -10108,16 +10129,17 @@ function _loneGapNudge748(){
       `<div style="color:var(--muted)">Single slots are less likely to be claimed and leave fewer options for others.</div>`;
     const btnWrap = cancelBtn.parentNode;
     [...btnWrap.children].forEach(child => { if(child !== okBtn && child !== cancelBtn) child.remove(); });
-    okBtn.textContent = `Take ${span(slides[0])} instead`; okBtn.className = 'btn btn-primary';
-    cancelBtn.textContent = `Keep ${span(run)}`; cancelBtn.className = 'btn btn-ghost';
+    const notice = kind === 'notice'; // 750: no slide to offer — Go back (primary) or keep
+    okBtn.textContent = notice ? 'Go back' : `Take ${span(slides[0])} instead`; okBtn.className = 'btn btn-primary';
+    cancelBtn.textContent = notice ? 'Keep my picks' : `Keep ${span(run)}`; cancelBtn.className = 'btn btn-ghost';
     let altBtn = null;
-    if(slides[1]){
+    if(!notice && slides[1]){
       altBtn = document.createElement('button'); altBtn.className = 'btn btn-ghost'; altBtn.style.width = '100%';
       altBtn.textContent = `Take ${span(slides[1])} instead`;
       btnWrap.insertBefore(altBtn, cancelBtn);
     }
     modal.style.display = 'flex';
-    const cleanup = moved => {
+    const cleanup = (moved, back) => {
       modal.style.display = 'none';
       okBtn.onclick = null; cancelBtn.onclick = null;
       if(altBtn){ altBtn.onclick = null; altBtn.remove(); }
@@ -10129,9 +10151,9 @@ function _loneGapNudge748(){
         updateSubmitBar();
         [...new Set([...run, ...moved])].forEach(i => _updateSlotRow(grid[i]));
       }
-      resolve();
+      resolve(back ? 'back' : undefined);
     };
-    okBtn.onclick = () => cleanup(slides[0]);
+    okBtn.onclick = () => notice ? cleanup(null, true) : cleanup(slides[0]);
     cancelBtn.onclick = () => cleanup(null);
     if(altBtn) altBtn.onclick = () => cleanup(slides[1]);
   });
@@ -10531,7 +10553,7 @@ async function submitClaims(){
 
   // Build 748: the lone-slot nudge — may slide the picks; both answers go on to submit (a second Submit tap waits it out)
   if(_nudgeOpen748 || S.submitting) return;
-  await _loneGapNudge748();
+  if((await _loneGapNudge748()) === 'back') return; // 750: Go back — the picks stay staged, nothing is written
 
   // ── Immediate visual feedback BEFORE any async work ──
   // Without this, the button sits idle for ~200-400ms while the pre-fetch
