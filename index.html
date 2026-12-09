@@ -130,7 +130,7 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 .bn-pill{padding:4px 11px;border-radius:99px;border:1.5px solid var(--border);background:var(--bg);font-size:.75rem;font-weight:500;cursor:pointer;color:var(--muted);transition:all .15s;font-family:'DM Sans',sans-serif}
 .bn-pill:hover{border-color:var(--teal);color:var(--teal)}
 .bn-pill.active{background:var(--teal);border-color:var(--teal);color:white}
-.slot-time{font-family:'DM Mono',monospace;font-size:.95rem;font-weight:500;color:var(--teal-dk)}
+.slot-time{font-family:'DM Mono',monospace;font-size:.95rem;font-weight:500;color:var(--teal-dk);white-space:nowrap} /* 758: never "8:15" over "AM" */
 .slot-row.taken .slot-time{color:var(--muted)}.slot-row.taken.past .slot-time{color:var(--muted)}
 .slot-name{font-size:.875rem;color:var(--muted)}
 .slot-name.filled{color:var(--text);font-weight:500}
@@ -188,6 +188,7 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes absorbFlash{0%{background:#fef3c7;border-color:#f59e0b}100%{background:white;border-color:var(--border)}}
 .info-bar{font-size:.75rem;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#slotsMeta{font-size:.95rem;color:var(--text);line-height:1.35} /* 758: the Sign Up header carries the shared facts — read it first */
 
 /* ── Toast ── */
 /* Build 723: the Pacific-time gate — above everything, including toasts (10050) */
@@ -260,7 +261,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
   #slotsList .slot-time{font-size:1.5rem}
   #slotsList .slot-name{font-size:1.25rem;line-height:1.35}
   #slotsList .slot-row .btn{font-size:1.05rem;padding:10px 18px}
-  #slotsMeta{font-size:1rem}
+  #slotsMeta{font-size:1.15rem}
 }
 @media (max-width: 640px){
   input, select, textarea { font-size: 16px !important; }
@@ -2695,7 +2696,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-757'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-758'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9370,6 +9371,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     const canClaimMore = (effectiveOwnedCount + pendingClaimSameShift) < _rampAllow;
 
     // Build BN name label — include both main and overlap BNs
+    let _hdrBNs758 = 1, _hdrMain758 = ''; // Build 758: a row says "covered by X" only when the header names more than one BN AND X is not the shift's own BN
     const formatBNName = (name) => bnVoceraName(name); // Build 563/564: the BN's Vocera name, no ext
 
     const mainBNNames = [...new Set(coveringForDisplay
@@ -9398,7 +9400,12 @@ async function _loadSlotsCore(silent=false, opts={}){
     const allBNDisplay = [...new Set([...mainBNNames, ...oppBNNamesList])].join(', ') || bnNames;
     const bnCount = [...new Set([...mainBNNames, ...oppBNNamesList])].length;
     const bnLabel = bnCount > 1 ? 'Break nurses' : 'Break nurse';
-    meta.textContent=`${allBNDisplay ? `${bnLabel} for ${S.unit}: ${allBNDisplay}` : `${S.unit} ${shift}`}  ·  Slots are 15 min — claim up to ${rampMaxFor(shift)} per shift`; // Build 371: was a hardcoded 3 predating configurable limits — the literal the identifier audit couldn't see
+    // Build 758 (Tomas: "the clean look … make the header more prominent"): the header carries the shared facts ONCE — the
+    // BN (bold), the limit, and "opens 6:30 AM" while the window is shut; the rows below say only what is theirs.
+    const _hdrWinMs758 = _rampOpenMs(shift, dt, (_rampCfg()[shift] || {}));
+    const _hdrOpens758 = Date.now() < _hdrWinMs758 ? ` · opens ${fmt12(`${String(new Date(_hdrWinMs758).getHours()).padStart(2,'0')}${String(new Date(_hdrWinMs758).getMinutes()).padStart(2,'0')}`)}` : '';
+    _hdrBNs758 = bnCount; _hdrMain758 = mainBNNames.length === 1 ? mainBNNames[0] : '';
+    meta.innerHTML = `${allBNDisplay ? `${bnLabel} for ${escHTML(S.unit)}: <strong>${escHTML(allBNDisplay)}</strong>` : `${escHTML(S.unit)} ${shift}`} · claim up to ${rampMaxFor(shift)} per shift${_hdrOpens758}`; // Build 371: was a hardcoded 3 predating configurable limits — the literal the identifier audit couldn't see
 
     // Filter slots: must be future, not hard-blocked, and if rotation exists, must be this unit's turn
     // Also respect each covering BN's start time — hide slots before they arrive
@@ -9700,9 +9707,13 @@ async function _loadSlotsCore(silent=false, opts={}){
         const _klBN = _st.disp || _slotBNMap[slot] || 'your break nurse';
         nameCellHtml = _kl ? `${formatNurse(booking.NurseName)} <span style="color:var(--muted);font-size:.78rem">· Call ${escHTML(_klBN)} to cancel or transfer</span>` : formatNurse(booking.NurseName);
       } else {
+        // Build 758 (the clean look): an open row is just the time and the button; a locked-by-window row is just the time (the
+        // header says when it opens); "Enter name + code above" stays; "covered by X" appears only when the header names more
+        // than one BN (the overlap, a second stream) — then a row's coverer is information, not repetition.
         const _dispBN = _st.disp || _slotBNMap[slot] || '';
-        const _cov = _dispBN ? ` · <span style="color:var(--muted)">covered by ${escHTML(_dispBN)}</span>` : ''; // Build 565: a bare name is a claimant; the break nurse is "covered by"
-        nameCellHtml = canClaim ? `Available${_cov}` : (lockReason === openLabel ? (_dispBN ? `${openLabel}${_cov}` : lockReason) : `${lockReason}${_cov}`);
+        const _covTxt = (_hdrBNs758 > 1 && _dispBN && _dispBN !== _hdrMain758) ? `<span style="color:var(--muted)">covered by ${escHTML(_dispBN)}</span>` : '';
+        const _join758 = (a, b) => a && b ? `${a} · ${b}` : (a || b);
+        nameCellHtml = canClaim ? _covTxt : (lockReason === openLabel ? _covTxt : _join758(lockReason, _covTxt));
       }
       // Action cell — owned slots route through the new picker; others unchanged
       let actionHtml = '';
@@ -9751,6 +9762,7 @@ async function _loadSlotsCore(silent=false, opts={}){
 
     // Populate cache for instant pending re-renders
     _slotRenderCache = {
+      hdrBNs: _hdrBNs758, hdrMain: _hdrMain758, // Build 758
       future, bMap, bnBreaks, nurseName, nurseExt: document.getElementById('nurseExt').value.trim(),
       covering, oppCovering, shift, overlapRange,
       viewDate: dt, // Build 347: the loader's date local is dt — 346 referenced a name that didn't exist (dateStr), crashing the render
@@ -10334,8 +10346,8 @@ function _renderSingleSlotRow(slot){
     // core showed 'Available · BN' — surgical repaints dropped the name.
     // Build 567: the lock texts carry "covered by" too — the full render had it since 565, this repaint didn't, so
     // typing a 2-character code flipped "Enter name + code · covered by Anna Canoy" to a bare "Enter name + code".
-    const _cov = _st.disp ? ` · <span style="color:var(--muted)">covered by ${escHTML(_st.disp)}</span>` : '';
-    nameCell = `${canClaim ? 'Available' : (lockReason || 'Available')}${_cov}`; // Build 565/567
+    const _covTxt = ((_slotRenderCache.hdrBNs || 1) > 1 && _st.disp && _st.disp !== (_slotRenderCache.hdrMain || '')) ? `<span style="color:var(--muted)">covered by ${escHTML(_st.disp)}</span>` : ''; // Build 758: only a coverer other than the shift's own BN
+    nameCell = canClaim ? _covTxt : (lockReason === openLabel ? _covTxt : (lockReason && _covTxt ? `${lockReason} · ${_covTxt}` : (lockReason || _covTxt)));
   }
   // Action cell — depends on staging state
   const slotIsPast = isPast(slot, shift);
@@ -11244,8 +11256,10 @@ function renderOtherSlotsFromCache(){
   const _otherTotal = rampOtherTotal(); // Build 301: the Other view's total across both arms
   const canClaimMore = (effectiveOwnedOther + S.pendingClaims.size) < _otherTotal;
 
-  const bnNames = [...new Set([activeDayBN, activeNocBN].filter(Boolean))].join(' / ');
-  if(meta) meta.textContent = `Break nurse for ${S.unit}: ${bnNames || '—'} · Slots are 15 min — claim up to ${_otherTotal} total`;
+  const _otherBNList758 = [...new Set([activeDayBN, activeNocBN].filter(Boolean))];
+  const bnNames = _otherBNList758.join(' / ');
+  const _otherBNs758 = _otherBNList758.length; // Build 758: with two arms' BNs in the header, each row says whose
+  if(meta) meta.innerHTML = `Break nurse${_otherBNs758 > 1 ? 's' : ''} for ${escHTML(S.unit)}: <strong>${escHTML(bnNames || '—')}</strong> · claim up to ${_otherTotal} total`;
 
   const html = [];
   for(const e of entries){
@@ -11333,7 +11347,7 @@ function renderOtherSlotsFromCache(){
       const bnLabel = st.disp || (armShift === 'Day' ? activeDayBN : activeNocBN);
       return `<div class="slot-row${isPending?' selected':''}" data-slot-key="${keyAttr}" data-bn="${escHTML(st.raw)}" style="display:grid;grid-template-columns:90px 1fr auto;gap:10px;align-items:center;padding:10px 14px;border-radius:10px;border:${isPending?'2px solid var(--teal)':'1px solid var(--border)'};margin-bottom:6px;background:${isPending?'var(--teal-lt)':'white'}" onclick="togglePending('${time}','${armShift}','${bnEsc}','${srcDt}')">
       <div class="slot-time" style="${isPending?'font-weight:700;color:var(--teal-dk)':''};">${fmt12(time)}</div>
-      <div class="slot-name ${isPending?'filled':''}">${isPending?'✓ Selected':(bnLabel ? `Available · <span style="color:var(--muted)">covered by ${escHTML(bnLabel)}</span>` : 'Available')}</div>
+      <div class="slot-name ${isPending?'filled':''}">${isPending?'✓ Selected':((bnLabel && _otherBNs758 > 1) ? `<span style="color:var(--muted)">covered by ${escHTML(bnLabel)}</span>` : '')}</div>
       <button class="btn btn-sm${isPending?' btn-ghost':''}" style="${isPending?'':'background:var(--teal);color:white'}" onclick="event.stopPropagation();togglePending('${time}','${armShift}','${bnEsc}','${srcDt}')">${isPending?'↺ Undo':'+  Select'}</button>
     </div>`;
     };
