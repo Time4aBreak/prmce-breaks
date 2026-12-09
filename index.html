@@ -2696,7 +2696,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-758'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-10-759'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9371,7 +9371,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     const canClaimMore = (effectiveOwnedCount + pendingClaimSameShift) < _rampAllow;
 
     // Build BN name label — include both main and overlap BNs
-    let _hdrBNs758 = 1, _hdrMain758 = ''; // Build 758: a row says "covered by X" only when the header names more than one BN AND X is not the shift's own BN
+    let _hdrBNs758 = 1, _hdrMain758 = '', _hdrWrite759 = null; // Build 758: a row says "covered by X" only when the header names more than one BN AND X is not the shift's own BN
     const formatBNName = (name) => bnVoceraName(name); // Build 563/564: the BN's Vocera name, no ext
 
     const mainBNNames = [...new Set(coveringForDisplay
@@ -9405,7 +9405,16 @@ async function _loadSlotsCore(silent=false, opts={}){
     const _hdrWinMs758 = _rampOpenMs(shift, dt, (_rampCfg()[shift] || {}));
     const _hdrOpens758 = Date.now() < _hdrWinMs758 ? ` · opens ${fmt12(`${String(new Date(_hdrWinMs758).getHours()).padStart(2,'0')}${String(new Date(_hdrWinMs758).getMinutes()).padStart(2,'0')}`)}` : '';
     _hdrBNs758 = bnCount; _hdrMain758 = mainBNNames.length === 1 ? mainBNNames[0] : '';
-    meta.innerHTML = `${allBNDisplay ? `${bnLabel} for ${escHTML(S.unit)}: <strong>${escHTML(allBNDisplay)}</strong>` : `${escHTML(S.unit)} ${shift}`} · claim up to ${rampMaxFor(shift)} per shift${_hdrOpens758}`; // Build 371: was a hardcoded 3 predating configurable limits — the literal the identifier audit couldn't see
+    // Build 759 (Tomas, 7:56 AM on 10N: "Should Janice still be showing" — the Noc BN named until 8:00 though her 7:55 row had
+    // gone): the other shift's BN is in the header only while one of her overlap rows is on the list. Written here from the
+    // window (as before) and re-written below once `future` is known.
+    _hdrWrite759 = (oppOnList) => {
+      const names = [...new Set([...mainBNNames, ...(oppOnList ? oppBNNamesList : [])])];
+      const disp = names.join(', ') || bnNames;
+      _hdrBNs758 = names.length;
+      meta.innerHTML = `${disp ? `${names.length > 1 ? 'Break nurses' : 'Break nurse'} for ${escHTML(S.unit)}: <strong>${escHTML(disp)}</strong>` : `${escHTML(S.unit)} ${shift}`} · claim up to ${rampMaxFor(shift)} per shift${_hdrOpens758}`;
+    };
+    _hdrWrite759(true);
 
     // Filter slots: must be future, not hard-blocked, and if rotation exists, must be this unit's turn
     // Also respect each covering BN's start time — hide slots before they arrive
@@ -9488,6 +9497,8 @@ async function _loadSlotsCore(silent=false, opts={}){
       if(earliestBNStart !== null && sortKey(s, shift) < earliestBNStart) return false;
       return true;
     });
+
+    if(_hdrWrite759) _hdrWrite759(future.some(sl => isOverlapSlot(sl, shift))); // Build 759: the header names the other shift's BN only while her rows are on the list
 
     // If this unit's rotation slots are all past, show no slots — unit is done for this shift
     let _done705 = false;
