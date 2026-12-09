@@ -2696,7 +2696,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-10-760'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-10-762'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9704,10 +9704,10 @@ async function _loadSlotsCore(silent=false, opts={}){
       // Slot-name middle column content
       let nameCellHtml;
       if(isCancelStaged){
-        nameCellHtml = `<span style="color:var(--muted)">Will cancel · ${formatNurse(booking.NurseName)}</span>`;
+        nameCellHtml = `<span style="color:var(--muted)">Will cancel · ${formatNurse(booking.NurseName)} · SUBMIT below</span>`;
       } else if(isTransferStaged){
         const newDisplay = escHTML(toTitleCase(transferData.newFirst)) /* 563: name only; 665: escaped */;
-        nameCellHtml = `<span style="color:#a06a00">→ Transfer to ${newDisplay}</span>`;
+        nameCellHtml = `<span style="color:#a06a00">→ Transfer to ${newDisplay} · SUBMIT below</span>`;
       } else if(isMine){
         nameCellHtml = formatNurse(booking.NurseName);
       } else if(isPending){
@@ -10341,10 +10341,10 @@ function _renderSingleSlotRow(slot){
   // Slot-name middle column content
   let nameCell;
   if(isCancelStaged){
-    nameCell = `<span style="color:var(--muted)">Will cancel · ${formatNurse(booking.NurseName)}</span>`;
+    nameCell = `<span style="color:var(--muted)">Will cancel · ${formatNurse(booking.NurseName)} · SUBMIT below</span>`;
   } else if(isTransferStaged){
     const newDisplay = escHTML(toTitleCase(transferData.newFirst)) /* 563: name only; 665: escaped */;
-    nameCell = `<span style="color:#a06a00">→ Transfer to ${newDisplay}</span>`;
+    nameCell = `<span style="color:#a06a00">→ Transfer to ${newDisplay} · SUBMIT below</span>`;
   } else if(isMine){
     nameCell = formatNurse(booking.NurseName);
   } else if(isPending){
@@ -11298,12 +11298,12 @@ function renderOtherSlotsFromCache(){
         if(isCancelStaged){
           rowStyle += 'background:#fff5f5;border:1.5px solid #f5c0c0;opacity:0.7';
           timeStyle = 'color:var(--muted);text-decoration:line-through';
-          nameCell = `<span style="color:var(--muted)">Will cancel · ${formatNurse(curName)}</span>`;
+          nameCell = `<span style="color:var(--muted)">Will cancel · ${formatNurse(curName)} · SUBMIT below</span>`;
         } else if(isTransferStaged){
           rowStyle += 'background:#fff8eb;border:1.5px solid #f3d68a';
           timeStyle = 'color:#a06a00;font-weight:700';
           const newDisplay = escHTML(toTitleCase(transferData.newFirst)) /* 563: name only; 665: escaped */;
-          nameCell = `<span style="color:#a06a00">→ Transfer to ${newDisplay}</span>`;
+          nameCell = `<span style="color:#a06a00">→ Transfer to ${newDisplay} · SUBMIT below</span>`;
         } else {
           rowStyle += 'border:2px solid var(--teal);background:var(--teal-lt)';
           timeStyle = 'font-weight:700;color:var(--teal-dk)';
@@ -20027,7 +20027,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             if(stagedAction === 'transfer'){ // Build 591: queued transfer — teal like a queued claim, Undo unstages
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
               centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${b.Unit}</span></span>
-                <div style="font-size:.78rem;color:var(--teal-dk);font-weight:600;margin-top:3px">→ Transfer to ${escHTML(staged.toName)}</div>`;
+                <div style="font-size:.78rem;color:var(--teal-dk);font-weight:600;margin-top:3px">→ Transfer to ${escHTML(staged.toName)} · SUBMIT below</div>`; // 761
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageLogTransfer(${b.Id})" style="color:var(--muted)">↺ Undo</button>`;
             } else if(_xferOpen){ // Build 591: the name box — name only (563), Enter or ✓ queues, ✕ closes
               const _typed = _prodLogXferName.get(String(b.Id)) || '';
@@ -20039,15 +20039,21 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
                 </div>`;
               actionHtml = `<button class="btn btn-primary btn-sm" onclick="stageLogTransfer(${b.Id},'${escJS(b.NurseName)}','${b.SlotTime}','${b.Unit}')">✓ Queue</button>
                 <button class="btn btn-ghost btn-sm" onclick="openLogTransfer(${b.Id})" style="color:var(--muted)">✕</button>`;
+            } else if(stagedAction === 'confirmed' || stagedAction === 'not_taken' || stagedAction === 'cancelled'){
+              // Build 762 (Tomas: "should this be consistent" → 1): a staged Taken / Not Taken / Cancel takes the transfer row's
+              // shape — the action tint, one line saying what will happen, and Undo. The strip comes back on Undo (the same
+              // toggle: staging the same action again clears it).
+              const _st762 = { confirmed: ['background:var(--green-lt);border:1.5px solid var(--green)', 'var(--green)', '✓ Taken'],
+                               not_taken: ['background:var(--bg);border:1.5px solid var(--muted)', 'var(--muted)', '✗ Not taken'],
+                               cancelled: ['background:var(--red-lt);border:1.5px solid var(--red)', 'var(--red)', '✕ Will cancel'] }[stagedAction];
+              extraStyle = _st762[0];
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${escHTML(b.Unit)}</span></span>
+                <div style="font-size:.78rem;color:${_st762[1]};font-weight:600;margin-top:3px">${_st762[2]} · SUBMIT below</div>`;
+              actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageBreakAction(${b.Id},'${stagedAction}','${escJS(b.NurseName)}','${b.SlotTime}','${b.Unit}')" style="color:var(--muted)">↺ Undo</button>`;
             } else {
-            const takenCls   = stagedAction === 'confirmed' ? 'btn-success' : 'btn-ghost';
-            const notTakenCls = stagedAction === 'not_taken' ? 'btn-primary' : 'btn-ghost';
-            const cancelCls  = stagedAction === 'cancelled' ? 'btn-danger' : 'btn-ghost';
-            const notTakenStyle = stagedAction === 'not_taken' ? '' : 'color:var(--muted)';
-            const cancelStyle   = stagedAction === 'cancelled' ? '' : 'color:var(--muted)';
-            if(stagedAction === 'confirmed')      extraStyle = 'background:var(--green-lt);border:1.5px solid var(--green)';
-            else if(stagedAction === 'not_taken') extraStyle = 'background:var(--bg);border:1.5px solid var(--muted)';
-            else if(stagedAction === 'cancelled') extraStyle = 'background:var(--red-lt);border:1.5px solid var(--red);opacity:.7';
+            const takenCls = 'btn-ghost', notTakenCls = 'btn-ghost', cancelCls = 'btn-ghost'; // 762: a lit button is now the staged row above
+            const notTakenStyle = 'color:var(--muted)';
+            const cancelStyle   = 'color:var(--muted)';
 
             centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${escHTML(b.Unit)}</span></span>`;
             // Build 442 (Tomas, Sep 11 live): a break can't be confirmed before it has
@@ -20069,7 +20075,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
           if(stagedClaim){
             // Staged walk-up claim — teal border, compact display, Unstage button
             extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
-            centerHtml = `<span style="color:var(--teal-dk);font-weight:600">queued · ${escHTML(stagedClaim.nurseName)}</span>
+            centerHtml = `<span style="color:var(--teal-dk);font-weight:600">queued · ${escHTML(stagedClaim.nurseName)} · SUBMIT below</span>
               <span style="color:var(--muted);font-size:.78rem"> ${unitLabel}</span>`;
             actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageClaim('${slot}')" style="color:var(--muted)">↺ Undo</button>`;
           } else if(_prodLogExpanded.has(slot)){
