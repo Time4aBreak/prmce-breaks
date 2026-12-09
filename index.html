@@ -41,6 +41,8 @@
 body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
 
 /* ── Navigation ── */
+.rampRow{display:grid;grid-template-columns:76px 1fr;column-gap:10px;align-items:start} /* Build 756/757: Shift Limits rows */
+@media (max-width:480px){ .rampRow{grid-template-columns:1fr} .rampRow .rampLbl{display:flex;align-items:center;gap:8px;margin-bottom:2px} .rampRow .rampLbl strong{line-height:1.2 !important} }
 .nav{position:sticky;top:0;z-index:200;background:var(--teal-dk);height:var(--nav-h);display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;box-shadow:0 2px 10px rgba(0,0,0,.2)} /* Build 581: tab · clock · tab */
 .nav > .nav-tab:first-child{justify-self:start}
 .nav > .nav-tab:last-child{justify-self:end}
@@ -1983,8 +1985,12 @@ function initRampCard(){
   // Build 425 (Tomas, phone view): the row WRAPS in readable pieces instead of
   // scrolling sideways inside itself — each phrase stays whole, the row breaks
   // between phrases.
-  const row = (label, p, cc) => `<div style="display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-bottom:8px;font-size:.85rem">
-      <strong style="width:76px">${label}</strong>
+  // Build 756 (Tomas, "how can we refine this layout" → option C): the shift name holds the column with the max as a pill beneath
+  // it; the two phrases live in their own column, so when the sentence wraps the second phrase lands under "allow", not under
+  // the name. The dropdowns drop their redundant words — Day's picker is all AM, Noc's all PM; "hours" is a word beside the box.
+  const row = (label, p, cc) => `<div class="rampRow" style="margin-bottom:10px;font-size:.85rem">
+      <div class="rampLbl"><strong style="display:block;line-height:30px">${label}</strong><span style="display:inline-block;background:var(--teal-lt);color:var(--teal-dk);font-weight:700;border-radius:999px;padding:2px 10px;font-size:.78rem;white-space:nowrap">max <span id="${p}MaxOut">${(Number(cc.atOpen) || 0) + (Number(cc.addAfter) || 0)}</span></span></div>
+      <div style="display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap">
       <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">allow ${num(p+'Open', cc.atOpen, 8)} slots at ${(() => {
         // Build 363 (Tomas): the opens picker is a caged dropdown — shift
         // start to +2¼h in 15-min steps (6:30–8:45), AM for Day / PM for
@@ -1998,9 +2004,9 @@ function initRampCard(){
           _vals.push(`${String(_h).padStart(2, '0')}:${_m}`);
         }
         const _cur = _vals.includes(cc.openAt) ? cc.openAt : _dflt;
-        for(const _v of _vals) _opts += `<option value="${_v}"${_cur === _v ? ' selected' : ''}>${fmt12(_v.replace(':', ''))}</option>`;
-        return `<select id="${p}Opens" data-r="${_cur}" style="width:110px;padding:4px 6px;border:1px solid var(--border);border-radius:8px;font-size:.82rem">${_opts}</select>`;
-      })()}</span> <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">and ${num(p+'Add', cc.addAfter, 8)} extra slots after ${(() => {
+        for(const _v of _vals) _opts += `<option value="${_v}"${_cur === _v ? ' selected' : ''}>${fmt12(_v.replace(':', '')).replace(/ [AP]M$/, '')}</option>`; // 756: the row says Day or Noc
+        return `<select id="${p}Opens" data-r="${_cur}" style="width:78px;padding:6px 6px;border:1px solid var(--border);border-radius:8px;font-size:.85rem">${_opts}</select>`;
+      })()}</span> <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">and ${num(p+'Add', cc.addAfter, 8)} extra after ${(() => {
         // Build 364 (Tomas): the unlock is a DURATION — 1–4 hours after
         // open — not a clock. The save derives the stored clock time from
         // open + hours, so out-of-order times are unconstructable (the old
@@ -2010,10 +2016,15 @@ function initRampCard(){
         const _mins = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
         let _h = Math.round((((_mins(_u) - _mins(_o)) + 1440) % 1440) / 60);
         if(!(_h >= 1 && _h <= 4)) _h = 2;
+        // Build 757 (Tomas: "drop the [n] hours and make the dropdown a choice of 0730 0830 0930 1030"): the options are the
+        // four clocks opens + 1…4 h, relabelled whenever the opens picker moves (_rampUnlockOut729); the VALUE stays the hour
+        // count, so the save and 364's derivation are untouched. No suffix inside a Day or Noc row — except a Noc clock
+        // that has crossed midnight, which says AM.
         let _op = '';
-        for(const _n of [1, 2, 3, 4]) _op += `<option value="${_n}"${_h === _n ? ' selected' : ''}>${_n} hour${_n === 1 ? '' : 's'}</option>`;
-        return `<select id="${p}UnlockHrs" data-r="${_h}" style="width:110px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-size:.85rem">${_op}</select>`;
-      })()} <span id="${p}UnlockOut" style="color:var(--muted)"></span></span> <span style="white-space:nowrap"><span style="color:var(--muted)">= max</span> <strong id="${p}MaxOut">${(Number(cc.atOpen) || 0) + (Number(cc.addAfter) || 0)}</strong></span>
+        for(const _n of [1, 2, 3, 4]) _op += `<option value="${_n}"${_h === _n ? ' selected' : ''}>${_rampClock757(_o, _n)}</option>`;
+        return `<select id="${p}UnlockHrs" data-r="${_h}" style="width:92px;padding:6px 6px;border:1px solid var(--border);border-radius:8px;font-size:.85rem">${_op}</select>`;
+      })()}</span>
+      </div>
     </div>`;
   const cov = _covCfg();
   const covRow = (label, p, bt) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:.85rem">
@@ -2022,10 +2033,10 @@ function initRampCard(){
     </div>`;
   const hdr = (t, s, top) => `<div style="${top ? 'border-top:1px solid var(--border);padding-top:10px;' : ''}font-weight:600;font-size:.8rem;letter-spacing:.03em;color:var(--muted);margin-bottom:2px">${t}</div><div style="font-size:.78rem;color:var(--muted);margin-bottom:10px">${s}</div>`;
   body.innerHTML =
-    hdr('BREAK SLOT LIMITS', '', false) +
+    hdr('BREAK SLOTS', '', false) + // 756: the card is already "Shift Limits"
     row('Day', 'rampDay', c.Day) + row('Noc', 'rampNoc', c.Noc) +
-    `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.85rem;margin-bottom:12px">
-      <strong style="width:76px">Other</strong> total max ${num('rampOtherTot', c.otherTotal, 8)}
+    `<div style="display:grid;grid-template-columns:76px 1fr;column-gap:10px;align-items:center;font-size:.85rem;margin-bottom:12px">
+      <strong>Other</strong><span style="white-space:nowrap">total max ${num('rampOtherTot', c.otherTotal, 8)}</span>
     </div>
     ${hdr('UNITS PER SHIFT', '', true)}` +
     covRow('Day', 'covDay', cov.Day.byTeam) + covRow('Noc', 'covNoc', cov.Noc.byTeam) +
@@ -2040,11 +2051,18 @@ function initRampCard(){
 }
 // Build 729 (Tomas): the unlock CLOCK, live. "after 2 hours" is what is set; "(8:30 AM)" is what a nurse needs to know, and
 // until now it was derived only at save (same arithmetic as saveRampCfg: opens + hours, wrapping past midnight for Noc).
+// Build 757: the readout is gone — the unlock picker's four options ARE the clocks, relabelled here whenever opens moves.
+function _rampClock757(opens, hours){
+  const c = _addHours(opens, hours); // HH:MM
+  const t = fmt12(c.replace(':', ''));
+  const sameHalf = (Number(c.slice(0, 2)) < 12) === (Number(opens.slice(0, 2)) < 12);
+  return sameHalf ? t.replace(/ [AP]M$/, '') : t; // a Noc unlock past midnight keeps its AM
+}
 function _rampUnlockOut729(){
   for(const p of ['rampDay', 'rampNoc']){
-    const out = document.getElementById(p + 'UnlockOut'); if(!out) continue;
-    const o = (document.getElementById(p + 'Opens') || {}).value, h = Number((document.getElementById(p + 'UnlockHrs') || {}).value);
-    out.textContent = (/^\d\d:\d\d$/.test(o || '') && h >= 1) ? `(${fmt12(_addHours(o, h).replace(':', ''))})` : '';
+    const sel = document.getElementById(p + 'UnlockHrs'); const o = (document.getElementById(p + 'Opens') || {}).value;
+    if(!sel || !/^\d\d:\d\d$/.test(o || '')) continue;
+    [...sel.options].forEach(op => { op.textContent = _rampClock757(o, Number(op.value)); });
   }
 }
 // Build 327: when the Units-per-Shift numbers change, the save asks when
@@ -2677,7 +2695,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-09-755'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-09-757'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
