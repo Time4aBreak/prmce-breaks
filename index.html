@@ -597,7 +597,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
           <span id="bnDefaultSaved" style="font-size:.75rem;color:var(--green);display:none">✓ Saved</span>
         </div>
         <p style="font-size:.8rem;color:var(--muted);margin-bottom:12px;line-height:1.5">
-          Select default break times to be applied to all upcoming shifts
+          Select default break times for the shift tab below — applied to that shift's upcoming shifts only<!-- 767 -->
         </p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
           <button class="btn btn-ghost btn-sm" id="bnDefaultDayBtn" onclick="loadDefaultGrid('Day')"><span style="display:inline-flex;align-items:center;gap:3px" id="bnDayBtnLabel"><span id="bnDayIcon"></span> Day</span></button>
@@ -606,8 +606,8 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
         <div id="bnDefaultGrid" class="bn-slot-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px;margin-bottom:12px"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-success btn-sm bn-apply-all" id="bnApplyAllBtn" onclick="safeAsync(saveAndApplyDefault, this)">
-            Apply to all shifts
-          </button>
+            Apply to all Day shifts
+          </button><!-- 767: the label follows the Day/Noc tab -->
           <button class="btn btn-ghost btn-sm" id="bnClearUpcomingBtn" onclick="safeAsync(clearAllUpcomingBreaks, this)">Clear all upcoming Day breaks</button><!-- 763/764: was "Clear Default" (template only); the label follows the Day/Noc tab -->
         </div>
         <div id="bnApplyAllHint" style="font-size:.75rem;color:var(--muted);margin-top:6px;display:none">
@@ -2508,16 +2508,22 @@ function getSchedUnits(sched, date, shift){
 
 // Check if the BN is already booked (non-break) at this slot time on any other unit.
 // Returns the conflicting booking, or null. Used to enforce one-break-at-a-time-per-BN.
+// Build 768 (Tomas, Dec 12 12:15 AM, after 766's unit dropdown: "was able to change unit but the slot is available on 10N"):
+// a break this BN gives on a unit OUTSIDE the BN's own units (a walk-up moved to 4C) is a conflict too — the stamp says who
+// gives it (CoveredBy), so the time is hidden on the BN's units and refused at claim time, as it already was for the BN's
+// own units. Unstamped (pre-284) rows still fall back to the unit test. One function, all three callers (render, Other
+// view, the claim guard).
 function findBNConflict(sched, slotTime, currentUnit, allBookings, date, shift){
   if(!sched) return null;
   const bnUnits = getSchedUnits(sched, date, shift);
+  const bn = sched.BreakNurseName || '';
   const pad = String(slotTime).padStart(4,'0');
   return allBookings.find(b =>
     isStaffBooking(b) &&
     String(b.SlotTime).padStart(4,'0') === pad &&
     b.ShiftType === shift &&
-    bnUnits.includes(b.Unit) &&
-    b.Unit !== currentUnit
+    b.Unit !== currentUnit &&
+    (bnUnits.includes(b.Unit) || (bn && b.CoveredBy === bn))
   ) || null;
 }
 const LISTS = {roster:'BNRoster', schedule:'BNSchedule', bookings:'BNBookings', state:'BNState'};
@@ -2698,7 +2704,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-12-766'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-12-768'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7482,12 +7488,12 @@ async function saveAndApplyDefault(btn){
     if(btn){ btn.disabled = true; btn.textContent = '⏳ Saving default…'; }
     await saveDefaultTemplate();
   } catch(e){
-    if(btn){ btn.disabled = false; btn.textContent = 'Apply to all shifts'; }
+    if(btn){ btn.disabled = false; btn.textContent = _applyLabel767(shift); }
     toast(`Default NOT saved to the sheet (${(e && e.message) || 'network error'}) — nothing applied. It is kept on this device and will retry; tap Apply again in a moment.`, true);
     return;
   }
-  // Then apply to all upcoming shifts
-  await applyDefaultToAll();
+  // Then apply to this shift type's upcoming shifts (767)
+  await applyDefaultToAll(shift);
 }
 
 // Build 763 (Tomas, Dec 11 2:47 AM — "It might be confusing when a bn clears default break schedule and their existing
@@ -7608,6 +7614,8 @@ function loadDefaultGrid(shift){
 
   const _clr764 = document.getElementById('bnClearUpcomingBtn'); // 764: the Clear button names the selected shift
   if(_clr764 && !_clr764.disabled) _clr764.textContent = `Clear all upcoming ${shift} breaks`;
+  const _app767 = document.getElementById('bnApplyAllBtn'); // 767: so does Apply (and a "✓ Applied" state clears on a tab change)
+  if(_app767 && !_app767.disabled){ _app767.textContent = _applyLabel767(shift); _app767.style.background = ''; }
   const grid = document.getElementById('bnDefaultGrid');
   if(!grid) return;
   const slots = generateSlots(shift);
@@ -7628,14 +7636,19 @@ function toggleDefaultSlot(el, slot){
 
 // clearAndResuggest removed — bulk re-suggest flow replaced by applyDefaultToAll
 // cancelSlot, confirmBreak removed — replaced by Productivity Log flow (loadBNConfirm + submitStagedActions)
-async function applyDefaultToAll(){
+// Build 767 (Tomas, Dec 11 11:49 PM: "Tab scoped with a note about the other shift"): Apply follows the card's Day/Noc tab,
+// as Clear does since 764 — it applies THAT shift's template to THAT shift type's upcoming shifts and leaves the other
+// shift type alone, template-placed or hand-set. Before 767 it read both templates, deleted this BN's breaks on EVERY
+// upcoming shift, and rebuilt only the shift types that had a template — a Day-only template wiped hand-set Noc breaks and
+// left those Noc rotations with dead gaps. The toast carries the note ("Noc shifts unchanged").
+const _applyLabel767 = shift => `Apply to all ${shift} shifts`;
+async function applyDefaultToAll(shift){
   const name = BNS.name;
   if(!name){ toast('Select your name first', true); return; }
-
-  const dayDef = getDefaultTemplate(name, 'Day') || [];
-  const nocDef = getDefaultTemplate(name, 'Noc') || [];
-
-  if(!dayDef.length && !nocDef.length){
+  shift = shift || BNS.defaultShift || 'Day';
+  const other = shift === 'Day' ? 'Noc' : 'Day';
+  const def = getDefaultTemplate(name, shift) || [];
+  if(!def.length){
     document.getElementById('bnApplyAllHint').style.display = 'block';
     return;
   }
@@ -7647,7 +7660,7 @@ async function applyDefaultToAll(){
   // function reads BNS context (via getBNUnits inside applyDefaultToShift
   // calls referenced lower). The button-disable alone doesn't block other
   // UI interactions.
-  showBusy('Applying default to all upcoming shifts…');
+  showBusy(`Applying your ${shift} default to upcoming ${shift} shifts…`);
 
   try {
     // ── ONE round trip: fetch all schedules + all existing BN breaks ──
@@ -7664,11 +7677,11 @@ async function applyDefaultToAll(){
       (_pinsADA[k] = _pinsADA[k] || []).push(b);
     });
 
-    const upcoming = schedRaw.filter(s => s.ShiftDate.slice(0,10) >= shiftDate(s.ShiftType));
+    const upcoming = schedRaw.filter(s => s.ShiftType === shift && s.ShiftDate.slice(0,10) >= shiftDate(s.ShiftType)); // 767: this shift type only
     if(!upcoming.length){
-      toast('No upcoming shifts found', true);
+      toast(`No upcoming ${shift} shifts found · ${other} shifts unchanged`, true);
       hideBusy();
-      if(applyBtn){ applyBtn.disabled = false; applyBtn.textContent = 'Apply to all shifts'; }
+      if(applyBtn){ applyBtn.disabled = false; applyBtn.textContent = _applyLabel767(shift); }
       return;
     }
 
@@ -7682,9 +7695,7 @@ async function applyDefaultToAll(){
     const allRows = [];
     const rotationEntries = [];
 
-    for(const sched of upcoming){
-      const def = sched.ShiftType === 'Day' ? dayDef : nocDef;
-      if(!def.length) continue;
+    for(const sched of upcoming){ // 767: every row here is this shift type, and def is its template
       let units = [];
       try { units = JSON.parse(sched.Units || '[]'); } catch{}
       if(!units.length) continue;
@@ -7765,12 +7776,12 @@ async function applyDefaultToAll(){
       catch(e){ _rotWarn662 = ` — but the rotations were NOT saved to the sheet (${(e && e.message) || e}): ↺ Recalculate rotations (grid footer)`; console.warn('[applyDefaultToAll] rotation mirror failed:', e && e.message); }
     }
 
-    const applied = upcoming.filter(s => (s.ShiftType==='Day'?dayDef:nocDef).length > 0).length;
-    toast(`✓ Default applied to ${applied} upcoming shift${applied!==1?'s':''}${_delWarn652}${_rotWarn662}`, !!(_delWarn652 || _rotWarn662)); // Build 652/662: a failed cleanup or rotation save is named
+    const applied = upcoming.length;
+    toast(`✓ ${shift} default applied to ${applied} upcoming ${shift} shift${applied!==1?'s':''} · ${other} shifts unchanged${_delWarn652}${_rotWarn662}`, !!(_delWarn652 || _rotWarn662)); // Build 652/662: a failed cleanup or rotation save is named · 767: the note
     hideBusy();
     if(applyBtn){
       applyBtn.disabled = false;
-      applyBtn.textContent = '✓ Applied to all shifts';
+      applyBtn.textContent = `✓ Applied to all ${shift} shifts`;
       applyBtn.style.background = 'var(--teal-dk)';
       applyBtn.style.opacity = '1';
     }
@@ -7778,7 +7789,7 @@ async function applyDefaultToAll(){
   } catch(e){
     toast('Error: ' + e.message, true);
     hideBusy();
-    if(applyBtn){ applyBtn.disabled = false; applyBtn.textContent = 'Apply to all shifts'; }
+    if(applyBtn){ applyBtn.disabled = false; applyBtn.textContent = _applyLabel767(shift); }
   }
 }
 
