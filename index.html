@@ -608,7 +608,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
           <button class="btn btn-success btn-sm bn-apply-all" id="bnApplyAllBtn" onclick="safeAsync(saveAndApplyDefault, this)">
             Apply to all shifts
           </button>
-          <button class="btn btn-ghost btn-sm" onclick="clearDefaultTemplate()">Clear Default</button>
+          <button class="btn btn-ghost btn-sm" id="bnClearUpcomingBtn" onclick="safeAsync(clearAllUpcomingBreaks, this)">Clear all upcoming Day breaks</button><!-- 763/764: was "Clear Default" (template only); the label follows the Day/Noc tab -->
         </div>
         <div id="bnApplyAllHint" style="font-size:.75rem;color:var(--muted);margin-top:6px;display:none">
         </div>
@@ -2696,7 +2696,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-10-762'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-11-764'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7488,20 +7488,100 @@ async function saveAndApplyDefault(btn){
   await applyDefaultToAll();
 }
 
-async function clearDefaultTemplate(){
+// Build 763 (Tomas, Dec 11 2:47 AM — "It might be confusing when a bn clears default break schedule and their existing
+// breaks on schedule remain" → 3, "change button label to Clear All upcoming breaks"): the button no longer clears only the
+// template. One model: no default means no breaks on any upcoming shift until set per shift. The same three reads as Apply
+// (this BN's schedule rows, BN-break rows, staff claims for pinning), a confirm with the counts, then: delete the breaks,
+// rebuild those shifts' rotations with no break gaps (claims pinned, past slots preserved — Apply's own path), clear the
+// template. Delete before the rotation mirror — a failed delete changes nothing; a failed mirror is named (↺ Recalculate).
+// Build 764 (Tomas, Dec 11 9:34 AM: "it should only clear day if day is the selected shift and night if night is the
+// selected shift, whether from template or manually added"): scoped to the card's selected tab — only that shift type's
+// upcoming shifts and that shift's template. 763 cleared both.
+async function clearAllUpcomingBreaks(btn){
   const name = BNS.name;
-  const shift = BNS.defaultShift || 'Day';
-  if(!name) return;
+  if(!name){ toast('Select your name first', true); return; }
+  const shift = BNS.defaultShift || 'Day'; // 764: the card's selected tab
+  const label = `Clear all upcoming ${shift} breaks`;
+  const restore = () => { if(btn){ btn.disabled = false; btn.textContent = label; } };
+  if(btn){ btn.disabled = true; btn.textContent = 'Checking…'; }
+  showBusy('Checking your upcoming shifts…');
+  let schedRaw, existingBreaks, pinsRaw;
   try {
-    // Block on confirmed BNState delete — if this fails, syncedLS.delete
-    // shows its own error toast and the visual state stays unchanged
-    // (avoids the user thinking they cleared when the change wasn't saved).
-    await syncedLS.delete(`bnDefault_${name}_${shift}`);
+    [schedRaw, existingBreaks, pinsRaw] = await Promise.all([
+      spGet(LISTS.schedule, `BreakNurseName eq '${esc(name)}'`),
+      spGet(LISTS.bookings, `NurseName eq '${esc(name)}' and IsBNBreak eq 1`),
+      spGet(LISTS.bookings, `CreatedBy eq '${esc(name)}'`)
+    ]);
+  } catch(e){
+    hideBusy(); restore();
+    toast(`Couldn't read your shifts (${(e && e.message) || 'network error'}) — nothing cleared. Try again.`, true);
+    return;
+  }
+  hideBusy();
+  const upcoming = schedRaw.filter(s => s.ShiftType === shift && s.ShiftDate.slice(0,10) >= shiftDate(s.ShiftType)); // 764: this shift type only; Apply's floor: today's shift counts
+  const upKeys = new Set(upcoming.map(s => `${s.ShiftDate}|${s.ShiftType}`));
+  const toDelete = existingBreaks.filter(b => upKeys.has(`${b.SlotDate}|${b.ShiftType}`));
+  const shiftKeys = new Set(toDelete.map(b => `${b.SlotDate}|${b.ShiftType}`));
+  const nB = toDelete.length, nS = shiftKeys.size;
+  const hasDef = !!(getDefaultTemplate(name, shift) || []).length;
+  if(!nB && !hasDef){ restore(); toast(`No upcoming ${shift} breaks or ${shift} default break times to clear`); return; }
+  const pl = (n, w) => `${n} ${w}${n !== 1 ? 's' : ''}`;
+  const msg = nB ? `Remove your ${pl(nB, 'break')} from ${pl(nS, `upcoming ${shift} shift`)} and clear your ${shift} default break times?`
+                 : `Clear your ${shift} default break times? No upcoming ${shift} shift has breaks to remove.`;
+  if(!await customConfirm(msg, nB ? `Clear ${pl(nS, `${shift} shift`)}` : `Clear ${shift} default`, 'Keep')){ restore(); return; }
+  if(btn) btn.textContent = '⏳ Clearing…';
+  showBusy('Clearing your upcoming breaks…');
+  try {
+    if(nB){
+      await gasCallPost({ action: 'batchDelete', sheet: LISTS.bookings, ids: encodeURIComponent(JSON.stringify(toDelete.map(b => b.Id))) });
+    }
+    // Rotations for the shifts that had breaks: no break gaps, staff claims pinned, past slots kept (as applyDefaultToAll).
+    const pins = {};
+    pinsRaw.forEach(b => {
+      if(!isStaffBooking(b) || String(b.IsCancelled) === '1') return;
+      const k = `${(b.SlotDate||'').slice(0,10)}|${b.ShiftType}`;
+      (pins[k] = pins[k] || []).push(b);
+    });
+    const rotationEntries = [];
+    for(const sched of upcoming){
+      if(!shiftKeys.has(`${sched.ShiftDate}|${sched.ShiftType}`)) continue;
+      let units = [];
+      try { units = JSON.parse(sched.Units || '[]'); } catch{}
+      if(!units.length) continue;
+      const expandedUnits = filterClosedUnits(expandCPair(units, sched.ShiftDate, sched.ShiftType), sched.ShiftDate, sched.ShiftType);
+      const dateSeed = sched.ShiftDate.split('-').reduce((a,b) => a + parseInt(b), 0) + name.charCodeAt(0);
+      const rotation = constrainedRotation(expandedUnits, new Set(), sched.ShiftType, dateSeed, {
+        startTime: sched.StartTime, hours: sched.Hours, date: sched.ShiftDate.slice(0,10),
+        bookings: pins[`${sched.ShiftDate.slice(0,10)}|${sched.ShiftType}`] || []
+      });
+      const key = `bnRotation_${name}_${sched.ShiftDate}_${sched.ShiftType}`;
+      try {
+        const ex = JSON.parse(localStorage.getItem(key) || '{}');
+        const nowMs = Date.now();
+        Object.entries(ex).forEach(([slot, unit]) => {
+          if(!unit) return;
+          try { if(slotDateTime(sched.ShiftDate.slice(0,10), slot, sched.ShiftType).getTime() < nowMs) rotation[slot] = unit; } catch{}
+        });
+      } catch{}
+      rotationEntries.push({ key, value: rotation });
+    }
+    let rotWarn = '';
+    if(rotationEntries.length){
+      try { await syncedLS.setMany(rotationEntries); }
+      catch(e){ rotWarn = ` — but the rotations were NOT saved to the sheet (${(e && e.message) || e}): ↺ Recalculate rotations (grid footer)`; console.warn('[clearAllUpcomingBreaks] rotation mirror failed:', e && e.message); }
+    }
+    let defWarn = '';
+    try { await syncedLS.delete(`bnDefault_${name}_${shift}`); }
+    catch(e){ defWarn = ` — the ${shift} default break times could not be cleared; tap again`; }
     loadDefaultGrid(shift);
     updateApplyAllBtn();
-    toast('Default break schedule cleared');
+    toast(nB ? `✓ Removed ${pl(nB, 'break')} from ${pl(nS, `upcoming ${shift} shift`)} · ${shift} default break times cleared${rotWarn}${defWarn}`
+             : `✓ ${shift} default break times cleared${defWarn}`, !!(rotWarn || defWarn));
+    loadBNConfirm();
   } catch(e){
-    // syncedLS.delete already surfaced the error to the user
+    toast('Error: ' + e.message, true);
+  } finally {
+    hideBusy(); restore();
   }
 }
 
@@ -7524,6 +7604,8 @@ function loadDefaultGrid(shift){
     }
   });
 
+  const _clr764 = document.getElementById('bnClearUpcomingBtn'); // 764: the Clear button names the selected shift
+  if(_clr764 && !_clr764.disabled) _clr764.textContent = `Clear all upcoming ${shift} breaks`;
   const grid = document.getElementById('bnDefaultGrid');
   if(!grid) return;
   const slots = generateSlots(shift);
