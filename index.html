@@ -964,9 +964,13 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
     <!-- Sim mode controls (only visible in simulation mode) -->
     <div class="card" id="simControls" style="border-color:var(--border)">
       <div class="card-label">🗄 Data Management</div>
+      <!-- Build 769 (Tomas, Dec 12 1:04 AM — E6: "let's do Clear all keep settings variant"): two wipes. The first is the go-live
+           one: the shift data goes, the configuration stays. The second is the old everything-wipe, kept for a true reset. -->
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn btn-danger btn-sm" id="clearAllDataBtn" onclick="this.disabled=true;this.textContent='🗑 Clearing…';clearSimData().finally(()=>{this.disabled=false;this.textContent='🗑 Clear all data'})">🗑 Clear all data</button>
+        <button class="btn btn-danger btn-sm" id="clearDataKeepBtn" onclick="this.disabled=true;this.textContent='🗑 Clearing…';clearSimData(true).finally(()=>{this.disabled=false;this.textContent='🗑 Clear data · keep settings'})">🗑 Clear data · keep settings</button>
+        <button class="btn btn-ghost btn-sm" id="clearAllDataBtn" style="color:var(--red)" onclick="this.disabled=true;this.textContent='🗑 Clearing…';clearSimData(false).finally(()=>{this.disabled=false;this.textContent='🗑 Clear everything'})">🗑 Clear everything</button>
       </div>
+      <div style="font-size:.75rem;color:var(--muted);margin-top:6px">Keep settings = the roster, each nurse's normal break times, Units to Cover, Shift Limits, Slot Windows, More Demanding Units, the gap nudge and the portal password stay.</div>
     </div>
 
       </div><!-- /settingsPanel -->
@@ -2704,7 +2708,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-12-768'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-12-769'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -15416,8 +15420,21 @@ async function dedupAssignments(){
   }
 }
 
-async function clearSimData(){
-  if(!await customConfirm('Clear ALL data — assignments, bookings, the nurse roster, and all settings, and the portal passwords reset to defaults? This cannot be undone. Re-importing a schedule rebuilds the roster.','Clear All','Cancel')) return;
+// Build 769: the settings that survive "Clear data · keep settings" — every BNState key that is configuration rather than
+// shift data. Exact keys and prefixes; anything else on BNState is data (rotations, wing history, start times, notices,
+// outage records, import logs) and goes. The local wipe list below mirrors the same split.
+const KEEP_SETTINGS_KEYS = new Set(['rampConfig', 'coverageConfig', 'acuityConfig', 'slotConfig', 'gapNudge', 'bnShiftDefaults',
+  'unitStatuses', 'unitSchedules', 'unit3CDefault', 'unit3CSchedule', 'bnImportedNames', 'bnPreferredNames',
+  'portalPw_admin', 'portalPw_bn', 'bnAdminPw', 'bnBnPw', 'portalPwChangedAt', 'appVersion']);
+const KEEP_SETTINGS_PREFIXES = ['bnDefault_']; // each nurse's My Normal Break Times
+function isSettingsKey769(k){ k = String(k || ''); return KEEP_SETTINGS_KEYS.has(k) || KEEP_SETTINGS_PREFIXES.some(p => k.startsWith(p)); }
+
+async function clearSimData(keepSettings){
+  keepSettings = !!keepSettings; // 769: true = the go-live wipe (data only); false = everything (the pre-769 Clear All)
+  const _msg769 = keepSettings
+    ? 'Clear the shift data — assignments, bookings, rotations, wing history and notices — and KEEP the settings: the roster, each nurse\'s normal break times, Units to Cover, Shift Limits, Slot Windows, More Demanding Units, the gap nudge and the portal password? This cannot be undone.'
+    : 'Clear EVERYTHING — assignments, bookings, the nurse roster, and all settings, and the portal passwords reset to defaults? This cannot be undone. Re-importing a schedule rebuilds the roster.';
+  if(!await customConfirm(_msg769, keepSettings ? 'Clear data, keep settings' : 'Clear everything', 'Cancel')) return;
 
   // Local-mirror wipe. Synced keys (bnRotation_*, bnWingHistory_*, unit*, imported*)
   // re-hydrate from BNState on next load, so dropping local copies is safe ONCE the
@@ -15428,6 +15445,7 @@ async function clearSimData(){
   // cleared BNState.
   const wipeLocalMirrors = () => {
     Object.keys(localStorage).filter(k =>
+      !(keepSettings && isSettingsKey769(k)) && ( // 769: a kept setting's local mirror stays with it
       k.startsWith('bnWingHistory_') ||
       k.startsWith('bnRotation_') || k.startsWith('bnDefault_') ||
       k.startsWith('unit3C_') || k.startsWith('bnExt_') || k.startsWith('bnStart_') ||
@@ -15447,12 +15465,12 @@ async function clearSimData(){
       k === 'slotConfig' || // Build 668
       k === 'gapNudge' || // Build 751
       k === 'portalPw_admin' || k === 'portalPw_bn' || k === 'bnAdminPw' || k === 'bnBnPw'
-    ).forEach(k => localStorage.removeItem(k));
+    )).forEach(k => localStorage.removeItem(k));
   };
 
   if(SIM_MODE){
     wipeLocalMirrors();
-    DB.BNSchedule = []; DB.BNBookings = []; DB.BNState = [];
+    DB.BNSchedule = []; DB.BNBookings = []; DB.BNState = keepSettings ? DB.BNState.filter(r => isSettingsKey769(r.Key)) : [];
     localStorage.removeItem('sim_BNSchedule');
     localStorage.removeItem('sim_BNBookings');
     localStorage.removeItem('sim_BNState');
@@ -15475,29 +15493,56 @@ async function clearSimData(){
   // with a read-back row count. Local wipe + reload happen ONLY when all three verify
   // empty. On any failure we report exactly what remained and change NOTHING locally, so
   // the backend and this device stay consistent and the action is retryable.
-  const sheets = [['assignments', LISTS.schedule], ['bookings', LISTS.bookings], ['state', LISTS.state]];
+  // 769: with keepSettings the state tab is not cleared whole — its data rows are deleted by Id (chunks of BATCH_CHUNK),
+  // the settings rows never leave the sheet, so there is no window in which a failure could lose a setting. The
+  // read-back then proves: schedule 0, bookings 0, state = settings rows only.
+  const sheets = keepSettings
+    ? [['assignments', LISTS.schedule], ['bookings', LISTS.bookings]]
+    : [['assignments', LISTS.schedule], ['bookings', LISTS.bookings], ['state', LISTS.state]];
   const problems = [];
-  for(const [label, sheet] of sheets){
-    try { await gasCall({ action:'clearSheet', sheet }); }
-    catch(e){ problems.push(label + ': clear failed (' + e.message + ')'); }
-  }
-  // Read-back verification — prove the clear rather than trusting the response.
-  for(const [label, sheet] of sheets){
-    let n;
-    try { n = (await spGet(sheet)).length; }
-    catch(e){ problems.push(label + ': could not verify (' + e.message + ')'); continue; }
-    if(n > 0) problems.push(label + ': ' + n + ' row' + (n!==1?'s':'') + ' still present');
-  }
+  showBusy(keepSettings ? 'Clearing shift data…' : 'Clearing all data…');
+  try {
+    for(const [label, sheet] of sheets){
+      try { await gasCall({ action:'clearSheet', sheet }); }
+      catch(e){ problems.push(label + ': clear failed (' + e.message + ')'); }
+    }
+    if(keepSettings){
+      try {
+        const rows = await spGet(LISTS.state);
+        const dataIds = rows.filter(r => !isSettingsKey769(r.Key)).map(r => r.Id);
+        for(let i = 0; i < dataIds.length; i += BATCH_CHUNK){
+          _busyNotePhase(`Clearing state rows… ${Math.min(i + BATCH_CHUNK, dataIds.length)}/${dataIds.length}`);
+          await gasCallPost({ action: 'batchDelete', sheet: LISTS.state, ids: encodeURIComponent(JSON.stringify(dataIds.slice(i, i + BATCH_CHUNK))) });
+        }
+      } catch(e){ problems.push('state: clear failed (' + e.message + ')'); }
+    }
+    // Read-back verification — prove the clear rather than trusting the response.
+    _busyNotePhase('Verifying…');
+    for(const [label, sheet] of sheets){
+      let n;
+      try { n = (await spGet(sheet)).length; }
+      catch(e){ problems.push(label + ': could not verify (' + e.message + ')'); continue; }
+      if(n > 0) problems.push(label + ': ' + n + ' row' + (n!==1?'s':'') + ' still present');
+    }
+    if(keepSettings){
+      try {
+        const left = (await spGet(LISTS.state)).filter(r => !isSettingsKey769(r.Key)).length;
+        if(left > 0) problems.push('state: ' + left + ' data row' + (left!==1?'s':'') + ' still present');
+      } catch(e){ problems.push('state: could not verify (' + e.message + ')'); }
+    }
+  } finally { hideBusy(); }
   if(problems.length){
-    toast('Clear All did NOT complete — ' + problems.join('; ') + '. Nothing changed locally; retry or clear in Sheets.', true);
+    toast((keepSettings ? 'Clear data' : 'Clear everything') + ' did NOT complete — ' + problems.join('; ') + '. Nothing changed locally; retry or clear in Sheets.', true);
     return; // no reload, no local wipe — keep backend + device consistent and retryable
   }
 
-  // All three sheets verified empty. Wipe local mirrors, re-seed the 3C default, reload.
+  // Verified. Wipe the local mirrors (settings' mirrors stay when kept), re-seed the 3C default only on a full wipe, reload.
   wipeLocalMirrors();
-  try { await syncedLS.set('unit3CDefault', 'closed'); } catch(e){ /* non-fatal — reload re-warms from BNState */ }
-  show3CDefaultToggle();
-  toast('All data cleared. Reloading…');
+  if(!keepSettings){
+    try { await syncedLS.set('unit3CDefault', 'closed'); } catch(e){ /* non-fatal — reload re-warms from BNState */ }
+    show3CDefaultToggle();
+  }
+  toast(keepSettings ? 'Shift data cleared — settings kept. Reloading…' : 'All data cleared. Reloading…');
   setTimeout(() => location.reload(), 700);
 }
 
