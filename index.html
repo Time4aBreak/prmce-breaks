@@ -2698,7 +2698,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-11-765'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-12-766'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -18329,9 +18329,22 @@ const _prodLogInputs = new Map();
 //   _prodLogXferOpen: Set<bookingId> rows showing the name box · _prodLogXferName: Map<bookingId, typed name>
 const _prodLogXferOpen = new Set();
 const _prodLogXferName = new Map();
+// Build 766 (Tomas, Dec 11 11:28 PM: "When transferring I don't have a way to switch the unit" → "a drop down with all open
+// units in case a walk up claim is somewhere else"): the row's name box gains a unit dropdown — every unit open for the
+// booking's shift (boarder areas included), the break's own unit pre-selected and always listed. Submit patches Unit (and the
+// Title label) beside NurseName when it changed; CoveredBy stays this BN. Sign Up follows on its own: the time shows taken on
+// the new unit's rows and is hidden on this BN's other units (findBNConflict); Breaks Per Unit and the reports read Unit.
+const _prodLogXferUnit = new Map(); // Map<bookingId, chosen unit>
+function onLogTransferUnit(id, el){ _prodLogXferUnit.set(String(id), el.value); }
+function _xferUnitOptions766(b){
+  const dt = String(b.SlotDate || '').slice(0,10), sh = b.ShiftType || (_bnConfirmCache && _bnConfirmCache.shift) || 'Day';
+  const open = filterClosedUnits([...UNITS, ...BOARDER_UNITS], dt, sh);
+  if(b.Unit && !open.includes(b.Unit)) open.unshift(b.Unit); // the break's own unit is always offered, paused or not
+  return open;
+}
 function openLogTransfer(id){
   const key = String(id);
-  if(_prodLogXferOpen.has(key)) _prodLogXferOpen.delete(key); else _prodLogXferOpen.add(key);
+  if(_prodLogXferOpen.has(key)){ _prodLogXferOpen.delete(key); _prodLogXferUnit.delete(key); } else _prodLogXferOpen.add(key);
   if(!_renderBNConfirm()) loadBNConfirm();
   if(_prodLogXferOpen.has(key)){ try { const el = document.getElementById(`xferName_${key}`); if(el) el.focus(); } catch(e){} }
 }
@@ -18340,10 +18353,13 @@ function stageLogTransfer(id, nurseName, slotTime, unit){
   const key = String(id);
   const raw = (_prodLogXferName.get(key) || '').trim();
   if(!raw){ toast('Enter the name of the nurse taking this break', true); return; }
-  const toName = toTitleCase(raw);
-  if(bareName(toName).toLowerCase() === bareName(nurseName).toLowerCase()){ toast(`${bareName(nurseName)} already has this break`, true); return; }
-  _prodLogStaged.set(key, { action: 'transfer', nurseName, slotTime, unit, toName });
-  _prodLogXferOpen.delete(key); _prodLogXferName.delete(key);
+  let toName = toTitleCase(raw);
+  const toUnit = _prodLogXferUnit.get(key) || unit; // 766
+  const _same766 = bareName(toName).toLowerCase() === bareName(nurseName).toLowerCase();
+  if(_same766 && toUnit === unit){ toast(`${bareName(nurseName)} already has this break`, true); return; }
+  if(_same766) toName = nurseName; // 766: the same nurse on another unit is a move — the stored name (and its code) stays
+  _prodLogStaged.set(key, { action: 'transfer', nurseName, slotTime, unit, toName, toUnit });
+  _prodLogXferOpen.delete(key); _prodLogXferName.delete(key); _prodLogXferUnit.delete(key);
   _prodLogUpdateHeader();
   if(!_renderBNConfirm()) loadBNConfirm();
 }
@@ -18873,11 +18889,13 @@ async function submitStagedActions(){
         // slot stay; the receiver is keyless and manages the break through this BN (563). The staff side hears about
         // it through the same slotNotify entry Sign Up writes, keyed by the BOOKING's own date and shift (an overlap
         // claim on this log can be stored under the other shift). Build 653: the notices ride appendSlotNotices (650).
-        const toName = toTitleCase(info.toName);
+        const toName = info.toName === info.nurseName ? info.nurseName : toTitleCase(info.toName); // 766: a move keeps the stored name as is
         const _bk = ((_bnConfirmCache && _bnConfirmCache.allBookings) || []).find(x => String(x.Id) === String(id)) || {};
         const _nDt = String(_bk.SlotDate || _bnDate).slice(0,10), _nSh = _bk.ShiftType || _bnShift;
-        _notices.push({ date: _nDt, shift: _nSh, notice: { type: 'transfer', unit: info.unit, slotTime: info.slotTime, fromNurse: info.nurseName, toNurse: toName, ts: Date.now() } });
-        _records.push({ matchFields: { Id: id }, data: { NurseName: toName } }); _after.push(() => { trackPatch(id, { NurseName: toName }); if(_bk && _bk.Id) _bk.NurseName = toName; });
+        if(toName !== info.nurseName) _notices.push({ date: _nDt, shift: _nSh, notice: { type: 'transfer', unit: info.unit, slotTime: info.slotTime, fromNurse: info.nurseName, toNurse: toName, ts: Date.now() } }); // 766: no notice for a move
+        const _xf766 = { NurseName: toName }; // 766: the unit moves with the break when the dropdown changed it
+        if(info.toUnit && info.toUnit !== info.unit){ _xf766.Unit = info.toUnit; _xf766.Title = `${info.toUnit}-${_nDt}-${info.slotTime}`; }
+        _records.push({ matchFields: { Id: id }, data: _xf766 }); _after.push(() => { trackPatch(id, _xf766); if(_bk && _bk.Id){ _bk.NurseName = toName; if(_xf766.Unit) _bk.Unit = _xf766.Unit; } });
       }
     });
     try {
@@ -20111,7 +20129,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             if(stagedAction === 'transfer'){ // Build 591: queued transfer — teal like a queued claim, Undo unstages
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
               centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${b.Unit}</span></span>
-                <div style="font-size:.78rem;color:var(--teal-dk);font-weight:600;margin-top:3px">→ Transfer to ${escHTML(staged.toName)} · SUBMIT below</div>`; // 761
+                <div style="font-size:.78rem;color:var(--teal-dk);font-weight:600;margin-top:3px">→ Transfer to ${formatNurse(staged.toName)}${staged.toUnit && staged.toUnit !== b.Unit ? ` on ${escHTML(unitLabel708(staged.toUnit))}` : ''} · SUBMIT below</div>`; // 761 · 766 the unit when it changes (formatNurse: a move keeps the stored name)
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageLogTransfer(${b.Id})" style="color:var(--muted)">↺ Undo</button>`;
             } else if(_xferOpen){ // Build 591: the name box — name only (563), Enter or ✓ queues, ✕ closes
               const _typed = _prodLogXferName.get(String(b.Id)) || '';
@@ -20119,7 +20137,8 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${b.Unit}</span></span>
                 <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap">
                   <span style="font-size:.78rem;color:var(--teal-dk);font-weight:600;white-space:nowrap">→ Transfer to</span>
-                  <input id="xferName_${b.Id}" type="text" placeholder="Vocera Name" value="${escHTML(_typed)}" autocomplete="off" oninput="onLogTransferInput(${b.Id}, this)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); stageLogTransfer(${b.Id},'${esc(b.NurseName)}','${b.SlotTime}','${b.Unit}'); }" style="flex:1 1 140px;min-width:120px;padding:6px 8px;font-size:.85rem;border:1px solid var(--border);border-radius:6px">
+                  <input id="xferName_${b.Id}" type="text" placeholder="Vocera Name" value="${escHTML(_typed)}" autocomplete="off" oninput="onLogTransferInput(${b.Id}, this)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); stageLogTransfer(${b.Id},'${esc(b.NurseName)}','${b.SlotTime}','${b.Unit}'); }" style="flex:1 1 120px;min-width:110px;max-width:260px;padding:6px 8px;font-size:.85rem;border:1px solid var(--border);border-radius:6px">
+                  <select id="xferUnit_${b.Id}" aria-label="Unit for this break" onchange="onLogTransferUnit(${b.Id}, this)" style="flex:0 0 auto;width:auto;font-size:.85rem;padding:6px 6px;border:1px solid var(--border);border-radius:6px;background:var(--card)">${_xferUnitOptions766(b).map(u => `<option value="${escHTML(u)}"${u === (_prodLogXferUnit.get(String(b.Id)) || b.Unit) ? ' selected' : ''}>${escHTML(unitLabel708(u))}</option>`).join('')}</select><!-- 766 -->
                 </div>`;
               actionHtml = `<button class="btn btn-primary btn-sm" onclick="stageLogTransfer(${b.Id},'${escJS(b.NurseName)}','${b.SlotTime}','${b.Unit}')">✓ Queue</button>
                 <button class="btn btn-ghost btn-sm" onclick="openLogTransfer(${b.Id})" style="color:var(--muted)">✕</button>`;
