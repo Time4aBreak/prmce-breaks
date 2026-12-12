@@ -106,6 +106,12 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .slot-row{display:grid;grid-template-columns:90px 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:white;margin-bottom:7px;transition:all .15s}
 .slot-row.open:hover{border-color:var(--teal);box-shadow:0 2px 10px rgba(11,112,112,.1);transform:translateY(-1px)}
 .slot-row.mine{background:var(--teal-lt);border-color:var(--teal)}
+/* Build 770: a clean block for the chosen duration — the rows merge into one outlined card */
+.slot-row.blk770{border-color:var(--teal)}
+.slot-row.blk770:not(.blk770-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
+.slot-row.blk770:not(.blk770-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
+.dur-chip{padding:4px 11px;border:1.5px solid var(--border);border-radius:999px;background:var(--card);color:var(--text);font-weight:600;font-size:.8rem;font-family:inherit;cursor:pointer;line-height:1.2}
+.dur-chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
 .slot-row.past{opacity:.6;pointer-events:none} /* Build 704: history rows (the 690 fold, opened on purpose) were .38 — too faint on the tablet */
 .slot-row.locked{cursor:not-allowed;background:#f3f6f6;border-color:#dde6e6} /* Build 703: the row's tint says "not yet"; the text is no longer faded (50 % opacity put it near 2:1 on the tablet) */
@@ -337,7 +343,13 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
     </div>
     <div id="nameWindowHint" style="display:none;font-size:.8rem;color:var(--day);font-weight:500;margin-top:6px"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
-      <div></div>
+      <div id="durRow770" style="display:none;align-items:center;gap:6px;font-size:.78rem;color:var(--muted)"><!-- Build 770: Break 15 · 30 · 45 -->
+        <span>Break</span>
+        <button type="button" class="dur-chip" data-k="1" onclick="setDur770(1)" aria-label="15 minutes, one slot">15</button>
+        <button type="button" class="dur-chip on" data-k="2" onclick="setDur770(2)" aria-label="30 minutes, two slots in a row">30</button>
+        <button type="button" class="dur-chip" data-k="3" onclick="setDur770(3)" aria-label="45 minutes, three slots in a row">45</button>
+        <span>min</span>
+      </div>
       <button class="btn btn-ghost btn-sm" style="font-size:.72rem;white-space:nowrap;margin-left:8px" onclick="clearNameExt()">✕ Clear</button>
     </div>
     <!-- Booking status after name+ext+unit entered -->
@@ -2708,7 +2720,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-12-769'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-12-770'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9873,11 +9885,13 @@ async function _loadSlotsCore(silent=false, opts={}){
     // Populate cache for instant pending re-renders
     _slotRenderCache = {
       hdrBNs: _hdrBNs758, hdrMain: _hdrMain758, // Build 758
+      remainBase770: _rampAllow - effectiveOwnedCount, // Build 770: the allowance left before this session's staged picks
       future, bMap, bnBreaks, nurseName, nurseExt: document.getElementById('nurseExt').value.trim(),
       covering, oppCovering, shift, overlapRange,
       viewDate: dt, // Build 347: the loader's date local is dt — 346 referenced a name that didn't exist (dateStr), crashing the render
       shiftIsActive // Build 690: the repaint folds past rows the same way
     };
+    _paintBlocks770(); // Build 770
     // Build 614: this load's baseline for the tick's gate (see _revP614 above)
     _revP614.then(r => { if(_ep317 !== _slotLoadEpoch || !r) return; if(r.BNBookings || r.BNSchedule) _slotsLastRev = `${r.BNBookings || ''}|${r.BNSchedule || ''}`; if(r.BNState) _slotsLastStateRev = String(r.BNState); if(r.BNSchedule) _tick3CSchedRev = String(r.BNSchedule); }).catch(() => {}); // 622: the flag was derived from this load's read
 
@@ -10086,6 +10100,7 @@ function renderSlotsFromCache(){
   html = _histFold690(hist) + html; // Build 690
   list.innerHTML = html;
   list.dataset.lastHtml = html;
+  _paintBlocks770(); // Build 770
 }
 // Build 690 (Tomas, Dec 1 1:37 AM: "I think the fold would be nice … just 'Review Shift History'"): during a shift in progress Sign
 // Up keeps the past slots that were CLAIMED (the record) and hides past open ones; by 3 AM the live slots sat under a column of
@@ -10156,6 +10171,14 @@ function togglePending(slotTime, slotShift, bn, srcDt){
   }
   bn = bn || _slotRowBN; // Build 285: default attribution = the pass's unambiguous coverer (explicit bn overrides; unstage taps rebuild the same key unless coverage changed mid-staging, which re-renders anyway)
   const key = _claimKey(slotTime, slotShift, bn, srcDt); // Build 290: srcDt only from Other rows
+  if(!_blockTap770 && S.shift !== 'Other' && !S.pendingClaims.has(key) && _blocks770.has(slotTime)){ // Build 770: one tap stages the whole outlined block
+    const b = _blocks770.get(slotTime);
+    _blockTap770 = true;
+    try { for(const t of b){ if(!S.pendingClaims.has(_claimKey(t, slotShift, bn, srcDt))) togglePending(t, slotShift, bn, srcDt); } }
+    finally { _blockTap770 = false; }
+    _paintBlocks770();
+    return;
+  }
   if(S.pendingClaims.has(key)){
     S.pendingClaims.delete(key);
   } else {
@@ -10199,6 +10222,78 @@ function togglePending(slotTime, slotShift, bn, srcDt){
     _updateOtherSlotRow(slotTime, slotShift);
   } else {
     _updateSlotRow(slotTime);
+  }
+}
+
+// ── Build 770 (Tomas, Dec 12 3:47–4:08 AM: "How can we influence staff to select slots that could make a clean run with no
+// gaps" → "enter a desired duration and that determines the cleanest color blocks" → default 30, labels in minutes, the
+// outline, one tap). Break 15 · 30 · 45 chips sit beside ✕ Clear once name + code are in (standard Day/Noc views; the Other
+// view has none). A chip picks k = 1 / 2 / 3 slots in a row; only chips within the nurse's remaining allowance are offered,
+// and a new identity starts at 30. The list outlines, in each stretch of consecutive open rows (rows offering + Select, 20
+// minutes apart), the k-block at the left edge and the one at the right edge whose remainder is 0 or ≥ 2 open slots — a
+// pick that fills a hole or shortens a run without stranding one. Interior picks and stretches too short to split cleanly
+// stay plain (a 30 in a 3-stretch shows nothing). One tap on any row of an outlined block stages the whole block
+// (togglePending fans out); a tap on a staged row unstages that row alone. Repainted after every render, every row repaint
+// and every chip. The 748 nudge at Submit is unchanged — it remains the backstop for picks the outlines did not steer.
+let _dur770 = 2;
+const _blocks770 = new Map(); // slot → the block's slots (this view, this paint)
+let _blockTap770 = false;
+function _durIdentityOk770(){
+  const n = (document.getElementById('nurseName') || {}).value || '', e = (document.getElementById('nurseExt') || {}).value || '';
+  return !!n.trim() && lockOk(e.trim());
+}
+function _durRemain770(){
+  const c = _slotRenderCache; if(!c || S.shift === 'Other' || c.shift !== S.shift || !Number.isFinite(c.remainBase770)) return 0;
+  const pend = [...S.pendingClaims].filter(k => _parseClaimKey(k).shift === S.shift).length;
+  return Math.max(0, c.remainBase770 - pend);
+}
+function setDur770(k){ _dur770 = Math.max(1, Math.min(3, Number(k) || 2)); _paintBlocks770(); }
+function _paintDur770(){
+  const row = document.getElementById('durRow770'); if(!row) return false;
+  if(!_durIdentityOk770()) _dur770 = 2; // the next nurse starts at 30
+  const remain = _durRemain770();
+  const show = _durIdentityOk770() && !!S.unit && S.shift !== 'Other' && remain >= 1;
+  row.style.display = show ? 'flex' : 'none';
+  if(!show) return false;
+  const max = Math.min(3, remain);
+  if(_dur770 > max) _dur770 = max; // the remaining allowance caps the chip
+  row.querySelectorAll('.dur-chip').forEach(ch => { const k = Number(ch.dataset.k); ch.style.display = k <= max ? '' : 'none'; ch.classList.toggle('on', k === _dur770); });
+  return true;
+}
+function _paintBlocks770(){
+  if(_blockTap770) return; // the fan-out paints once when it is done
+  _blocks770.clear();
+  const list = document.getElementById('slotsList'); if(!list) return;
+  const rows = [...list.querySelectorAll('.slot-row[data-slot]')];
+  rows.forEach(r => r.classList.remove('blk770', 'blk770-first', 'blk770-last'));
+  if(!_paintDur770()) return;
+  const k = _dur770;
+  // one entry per slot in list order; open = the row offers + Select; a slot shown as several stream rows is never a block member
+  const items = [], byT = new Map();
+  rows.forEach(r => {
+    const t = r.dataset.slot;
+    if(byT.has(t)){ byT.get(t).multi = true; return; }
+    const btn = r.querySelector('button');
+    const it = { t, r, open: !!(btn && /\+ Select/.test(btn.textContent)), m: sortKey(t, S.shift), multi: false };
+    byT.set(t, it); items.push(it);
+  });
+  const openAt = i => i >= 0 && i < items.length && items[i].open && !items[i].multi;
+  const okRem = n => n === 0 || n >= 2;
+  const mark = lo => {
+    const b = []; for(let p = lo; p < lo + k; p++) b.push(items[p].t);
+    b.forEach(t => _blocks770.set(t, b));
+    for(let p = lo; p < lo + k; p++){ const r = items[p].r; r.classList.add('blk770'); if(p === lo) r.classList.add('blk770-first'); if(p === lo + k - 1) r.classList.add('blk770-last'); }
+  };
+  let i = 0;
+  while(i < items.length){
+    if(!openAt(i)){ i++; continue; }
+    let hi = i; while(hi + 1 < items.length && openAt(hi + 1) && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
+    const L = hi - i + 1;
+    if(L >= k && okRem(L - k)){
+      mark(i);                          // the block at the start of the stretch
+      if(L >= 2 * k) mark(hi - k + 1);  // and the one at its end, when the two do not overlap
+    }
+    i = hi + 1;
   }
 }
 
@@ -10352,6 +10447,7 @@ function _updateSlotRow(slot){
     oldRows[0].before(...newRows);
     oldRows.forEach(r => r.remove());
   }
+  _paintBlocks770(); // Build 770: a row changed, the blocks around it may have
 }
 
 function _updateOtherSlotRow(slot, slotShift){
