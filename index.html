@@ -130,7 +130,7 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 #slotsList .slot-row.run774{border-color:var(--teal)}
 #slotsList .slot-row.run774:not(.run774-last),#slotsList .slot-row.blk770:not(.blk770-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
 #slotsList .slot-row.run774:not(.run774-first),#slotsList .slot-row.blk770:not(.blk770-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
-.ubadge777{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;vertical-align:middle;white-space:nowrap;min-width:40px;text-align:center;box-sizing:border-box} /* 777 · 779: its own column on the log, so no side margin and one footprint */
+.ubadge777{display:inline-block;padding:0 7px;border:1.5px solid transparent;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;vertical-align:middle;white-space:nowrap;min-width:40px;text-align:center;box-sizing:border-box} /* 777 · 779: its own column on the log, so no side margin and one footprint · 783: every badge carries the border box, so an outlined boarder badge is the same size as a filled one */
 .runpill774{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;vertical-align:middle;letter-spacing:.02em;white-space:nowrap}
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
 .slot-row.past{opacity:.6;pointer-events:none} /* Build 704: history rows (the 690 fold, opened on purpose) were .38 — too faint on the tablet */
@@ -1115,17 +1115,29 @@ function unitLabel708(u){ return BOARDER_LABELS[u] || u; }
 // cycle down each wing in floor order, so floor-neighbours (8N/8S, 9N/9S, 3A/4A) and the usual 3–4-unit holdings never share
 // a hue; the A and D wings reuse the cycle (a shift holds one wing). Boarder areas take hues their likely D-wing neighbours
 // don't. No pure green, red or amber (Taken / Cancel / + My Break). A unit not in the table is grey.
-const UNIT_COLORS_778 = {
-  // D wing, floor order
-  '6N': '#1d4ed8', '7N': '#be123c', '8N': '#0f766e', '8S': '#6d28d9', '9N': '#b45309', '9S': '#a21caf', '10N': '#475569', '10S': '#0284c7',
-  // A wing, floor order
-  '3A': '#1d4ed8', '4A': '#be123c', '5A': '#0f766e', '6A': '#6d28d9', '7A': '#b45309', '3C': '#a21caf', '4C': '#475569',
-  // boarder areas
-  'ED100': '#0284c7', 'ED200': '#475569', '6S': '#a21caf', '7S': '#6d28d9'
+// Build 783 (Tomas, Dec 13 6:53–7:00 AM: "make each of the colors for the unit chips in my shift all contrasting from different
+// color families" → "can you use different families for the wings?" → two sheets → "let's do the wings from 1 and the boarders
+// from 2"): nineteen chips, no two alike. D wing: eight dark fills, white text (blue, red, green, violet, orange, magenta, slate,
+// teal). A wing: seven LIGHT fills with dark text in their own hues (sky, rose, mint, lavender, peach, lemon, sand) — the wings
+// read apart by register before the hue, so a float or swap onto the other wing stands out on a log. Boarder areas: OUTLINED in
+// four of the D hues (the dark families run out) — the shape says "boarder area". 778's "no green / red" caution is withdrawn
+// by this pick; the row tints keep their meaning (Taken wash, 762 staged tints, the NOW edge). A unit not in the table is grey.
+const UNIT_BADGE_783 = {
+  // D wing, floor order — { bg } (white text)
+  '6N': { bg: '#1d4ed8' }, '7N': { bg: '#b91c1c' }, '8N': { bg: '#15803d' }, '8S': { bg: '#6d28d9' }, '9N': { bg: '#c2410c' }, '9S': { bg: '#a21caf' }, '10N': { bg: '#475569' }, '10S': { bg: '#0f766e' },
+  // A wing, floor order — { bg, fg }
+  '3A': { bg: '#bae6fd', fg: '#0c4a6e' }, '4A': { bg: '#fecdd3', fg: '#881337' }, '5A': { bg: '#bbf7d0', fg: '#14532d' }, '6A': { bg: '#ddd6fe', fg: '#4c1d95' }, '7A': { bg: '#fed7aa', fg: '#7c2d12' }, '3C': { bg: '#fde68a', fg: '#713f12' }, '4C': { bg: '#e7e5e4', fg: '#292524' },
+  // boarder areas — { line } (outlined, white fill)
+  'ED100': { line: '#1d4ed8' }, 'ED200': { line: '#c2410c' }, '6S': { line: '#15803d' }, '7S': { line: '#a21caf' }
 };
+function _unitBadgeStyle783(u){
+  const c = UNIT_BADGE_783[u];
+  if(!c) return 'background:#64748b;color:#fff';
+  if(c.line) return `background:#fff;color:${c.line};border-color:${c.line}`;
+  return `background:${c.bg};color:${c.fg || '#fff'}`;
+}
 function _unitBadge777(u){
-  const bg = UNIT_COLORS_778[u] || '#64748b'; // 778: fixed per unit; grey for anything unknown
-  return `<span class="ubadge777" style="background:${bg};color:#fff">${escHTML(unitLabel708(u))}</span>`;
+  return `<span class="ubadge777" style="${_unitBadgeStyle783(u)}">${escHTML(unitLabel708(u))}</span>`; // 778: fixed per unit · 783: fill, light fill or outline by wing
 }
 // Build 712: a boarder area opens and closes (a unit pauses and resumes — Build 455's union-contract words stay for the units)
 // Build 721 (Tomas, Dec 5 12:50 AM: "I forgot to remove references to 'close' or 'closed'… it has to be pause or paused" · "i think we
@@ -2762,7 +2774,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-13-781'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-14-783'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -19808,13 +19820,19 @@ function _bpuPill(u, n, kind){ // kind: mine | other | off
 function _bpuCounted(scoped){ return _withGapCredits(scoped.filter(b => isConfirmed(b) && String(b.IsCancelled) !== '1')); }
 function _bpuTone(n){ return n <= 1 ? 'var(--red)' : n === 2 ? '#1f6fd6' : n === 3 ? 'var(--green)' : '#c2189b'; } // Build 547: 1 red · 2 blue · 3 green · 4+ magenta
 function _bpuExpand(list){ const out = []; (list || []).forEach(u => { (u === 'C_PAIR' ? ['3C', '4C'] : [u]).forEach(x => { if(!out.includes(x)) out.push(x); }); }); return out; }
+// Build 782 (Tomas, Dec 13 5:54 AM, Sat Noc on 8N/8S with a "3C 0" pill under my units: "#C is closed and not assigned to me,
+// why is it showing in the Tally"): the row on the sheet read ["3C","8N","8S"] — a schedule may list 3C while it is closed
+// (unitCoveredBy says so: the closed status is authoritative downstream), and the grid cell hides it, but the tally took
+// the list as stored. The units a BN holds on the tally are the row's units as the shift sees them: C_PAIR by 3C's status,
+// closed units out (shift-start status, like the rotation). A closed unit a stamped break sits on still shows from `taken`.
+function _bpuHeld782(list, dt, shift){ const out = []; expandCPair(_bpuExpand(list), dt, shift).forEach(u => { if(!out.includes(u) && isUnitOpenForShift(u, dt, shift)) out.push(u); }); return out; }
 // Called by the log's painter with the log's own scope (staffBookings = what her log shows).
 function _renderBreaksPerUnit(myStaffBookings, myUnits, allBookings, dt, shift, nextDt){
   const wrap = document.getElementById('bnPerUnitWrap'); if(!wrap) return;
   const taken = {}; _bpuCounted(myStaffBookings).forEach(b => { taken[b.Unit] = (taken[b.Unit] || 0) + 1; }); // Build 548: "counts as" — confirmed slots + gaps credit, the Break Tally's number
   const total = Object.values(taken).reduce((a, n) => a + n, 0);
   const order = [..._WING_ROW_A, ..._WING_ROW_D, ...BOARDER_UNITS]; // Build 710: a boarder area on her row shows its logged breaks
-  const mine = _bpuExpand(myUnits);
+  const mine = _bpuHeld782(myUnits, dt, shift); // 782: as the shift sees them — a closed 3C on the row is not a unit held
   const shown = order.filter(u => mine.includes(u)).concat(Object.keys(taken).filter(u => !mine.includes(u))); // her units in house order, then any unit a stamped break put on her log
   const el = document.getElementById('bpuTotal'); if(el) el.textContent = String(total); // Build 547 (Tomas): no "taken" on this card
   const mineEl = document.getElementById('bpuMine');
@@ -19844,7 +19862,7 @@ function _bpuRenderOthers(allBookings, dt, shift, nextDt){
   _bpuShift.rows.filter(r => r.BreakNurseName && r.Status !== 'inactive').forEach(r => {
     let u = []; try { u = JSON.parse(r.Units || '[]'); } catch(e){}
     const e = (byBN[r.BreakNurseName] ||= { units: new Set(), taken: {}, total: 0 });
-    _bpuExpand(Array.isArray(u) ? u : []).forEach(x => e.units.add(x));
+    _bpuHeld782(Array.isArray(u) ? u : [], dt, shift).forEach(x => e.units.add(x)); // 782
   });
   Object.entries(byBN).forEach(([name, e]) => {
     _bpuCounted(allBookings.filter(b => _bnCoversBooking(b, name, e.units, shift, dt, nextDt))).forEach(b => { e.taken[b.Unit] = (e.taken[b.Unit] || 0) + 1; e.total++; }); // Build 548: counts as
