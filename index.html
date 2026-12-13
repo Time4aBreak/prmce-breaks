@@ -112,6 +112,7 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .slot-row.blk770:not(.blk770-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 .dur-chip{padding:4px 11px;border:1.5px solid var(--border);border-radius:999px;background:var(--card);color:var(--text);font-weight:600;font-size:.8rem;font-family:inherit;cursor:pointer;line-height:1.2}
 .dur-chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.dur-chip.off{opacity:.38;cursor:default} /* 772: no clean block for it, or not enough claims left */
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
 .slot-row.past{opacity:.6;pointer-events:none} /* Build 704: history rows (the 690 fold, opened on purpose) were .38 — too faint on the tablet */
 .slot-row.locked{cursor:not-allowed;background:#f3f6f6;border-color:#dde6e6} /* Build 703: the row's tint says "not yet"; the text is no longer faded (50 % opacity put it near 2:1 on the tablet) */
@@ -2720,7 +2721,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-12-770'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-12-772'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6531,6 +6532,7 @@ function updateClock(){
     now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true});
   _signupBoundaryTick688();
   _myShiftClockTick689();
+  try { _nameCardGateTick771(); } catch(e){} // Build 771
 }
 // Build 689 (Tomas, Dec 1 12:01 AM "yes" — 688's sibling for the BN's own screen): My Shift renders on data changes and taps,
 // and three things in that render are read off the clock at render time — the current-slot marker (251), each row's "has this
@@ -7211,12 +7213,36 @@ function _sgDone700(banner, meta, list, shift, lastSlot){
 // done state the slots card stays up for the "Review Shift History" fold alone when the shift has claimed breaks behind it; the
 // identity card (nothing to claim) stays hidden.
 function _sgHistOnly705(){ const a = document.getElementById('nameCard'), b = document.getElementById('slotsWrap'); if(a) a.style.display = 'none'; if(b) b.style.display = 'block'; }
-function _sgCards697(on){ const d = on ? 'block' : 'none'; const a = document.getElementById('nameCard'), b = document.getElementById('slotsWrap'); if(a) a.style.display = d; if(b) b.style.display = d; }
+function _sgCards697(on){ const d = on ? 'block' : 'none'; const a = document.getElementById('nameCard'), b = document.getElementById('slotsWrap'); if(a) _nameCardShow771(a, on); if(b) b.style.display = d; } // 771: the identity card waits for the window
 function updateNameCardVisibility(){
   const card = document.getElementById('nameCard');
   const hint = document.getElementById('windowHint');
-  if(card) card.style.display = 'block';
+  if(card) _nameCardShow771(card, true); // 771
   if(hint) hint.style.display = 'none';
+}
+// Build 771 (Tomas, Dec 12 5:36 AM — Scenario 3 at 5:28: a name entered an hour before the window over blank rows: "the name
+// clears after 5 minutes but no one will know they can pre enter within 5 minutes of open. I think unhide the card 30 seconds
+// prior to open, with each row before open just showing the times"): the identity card is hidden until 30 s before this
+// shift's sign-up opens — the configurable ramp open, the same clock the "opens 6:30 AM" header and the allowance read — and
+// the rows keep 758's bare times until the buttons arrive. The Other view has no open gate (369) and keeps its card. The gate
+// rides every render (697's card switch) and the 10-s clock, so the card appears within seconds of 6:29:30, no reload. The
+// old `updateNameCardState` disable (hard 06:30/18:30) was undone by every render's `unlockNameExt` — it never held.
+const NAME_CARD_LEAD_MS_771 = 30 * 1000;
+function _nameCardGated771(){
+  if(S.shift === 'Other' || !S.unit) return false;
+  try { const sh = S.shift, dt = _rampShiftDate(sh), c = _rampCfg()[sh] || {}; return Date.now() < _rampOpenMs(sh, dt, c) - NAME_CARD_LEAD_MS_771; } catch(e){ return false; }
+}
+// One place decides the card: `on` is what the render wants; the gate can only turn a wanted card off, and it marks the card
+// it hid (data-gated771) so the clock tick knows which hide is its own to undo — the 705 done-state hide is never touched.
+function _nameCardShow771(a, on){
+  if(on && _nameCardGated771()){ a.style.display = 'none'; a.dataset.gated771 = '1'; }
+  else { a.style.display = on ? 'block' : 'none'; delete a.dataset.gated771; }
+}
+function _nameCardGateTick771(){
+  const a = document.getElementById('nameCard'); if(!a) return;
+  const g = _nameCardGated771();
+  if(g){ if(a.style.display !== 'none'){ a.style.display = 'none'; a.dataset.gated771 = '1'; } return; }
+  if(a.dataset.gated771 === '1'){ a.style.display = 'block'; delete a.dataset.gated771; } // the gate lifted — show what it hid
 }
 
 async function checkWrongUnit(selectedUnit){
@@ -9783,7 +9809,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       if(!isTaken && !isMine){
         if(_pastPreview)                  { canClaim=false; lockReason='Past day'; } // Build 561
         else if(!shiftWindowOpen)         { canClaim=false; lockReason=openLabel; }
-        else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason='Enter name + code above'; }
+        else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason = _nameCardGated771() ? openLabel : 'Enter name + code above'; } // 771: no card to enter it in yet → a bare row
         else if(!canClaimMore)            { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; }
         else                              { canClaim=true; }
       }
@@ -10247,17 +10273,27 @@ function _durRemain770(){
   const pend = [...S.pendingClaims].filter(k => _parseClaimKey(k).shift === S.shift).length;
   return Math.max(0, c.remainBase770 - pend);
 }
-function setDur770(k){ _dur770 = Math.max(1, Math.min(3, Number(k) || 2)); _paintBlocks770(); }
-function _paintDur770(){
+function setDur770(k){ k = Math.max(1, Math.min(3, Number(k) || 2)); if(_live770 && !_live770[k]) return; _dur770 = k; _paintBlocks770(); }
+// Build 772 (Tomas, Dec 12 3:42 PM, a 45 chip over a list with no three-run: "Should the 45 chip hide if there's no slot
+// combination for it?" → "Let's try greyed out"): a chip is live only when the list holds a clean block of its length AND the
+// nurse has that many claims left; a dead chip stays visible, greyed and not tappable (one look for both reasons — the
+// allowance chips were hidden before). A selection that goes dead falls to the largest live chip. The row itself still hides
+// when nothing at all is claimable (no identity, no unit, the Other view, allowance 0 — e.g. before the window opens).
+let _live770 = null;
+function _paintDur770(live){
   const row = document.getElementById('durRow770'); if(!row) return false;
   if(!_durIdentityOk770()) _dur770 = 2; // the next nurse starts at 30
   const remain = _durRemain770();
   const show = _durIdentityOk770() && !!S.unit && S.shift !== 'Other' && remain >= 1;
   row.style.display = show ? 'flex' : 'none';
   if(!show) return false;
-  const max = Math.min(3, remain);
-  if(_dur770 > max) _dur770 = max; // the remaining allowance caps the chip
-  row.querySelectorAll('.dur-chip').forEach(ch => { const k = Number(ch.dataset.k); ch.style.display = k <= max ? '' : 'none'; ch.classList.toggle('on', k === _dur770); });
+  if(live && !live[_dur770]){ const best = [3, 2, 1].find(k => live[k]); if(best) _dur770 = best; }
+  row.querySelectorAll('.dur-chip').forEach(ch => {
+    const k = Number(ch.dataset.k), on = !live || !!live[k];
+    ch.style.display = '';
+    ch.classList.toggle('off', !on); ch.disabled = !on; ch.setAttribute('aria-disabled', on ? 'false' : 'true');
+    ch.classList.toggle('on', on && k === _dur770);
+  });
   return true;
 }
 function _paintBlocks770(){
@@ -10266,8 +10302,6 @@ function _paintBlocks770(){
   const list = document.getElementById('slotsList'); if(!list) return;
   const rows = [...list.querySelectorAll('.slot-row[data-slot]')];
   rows.forEach(r => r.classList.remove('blk770', 'blk770-first', 'blk770-last'));
-  if(!_paintDur770()) return;
-  const k = _dur770;
   // one entry per slot in list order; open = the row offers + Select; a slot shown as several stream rows is never a block member
   const items = [], byT = new Map();
   rows.forEach(r => {
@@ -10279,22 +10313,29 @@ function _paintBlocks770(){
   });
   const openAt = i => i >= 0 && i < items.length && items[i].open && !items[i].multi;
   const okRem = n => n === 0 || n >= 2;
+  const stretches = [];
+  for(let i = 0; i < items.length;){
+    if(!openAt(i)){ i++; continue; }
+    let hi = i; while(hi + 1 < items.length && openAt(hi + 1) && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
+    stretches.push({ lo: i, hi, L: hi - i + 1 }); i = hi + 1;
+  }
+  const remain = _durRemain770();
+  _live770 = { 1: false, 2: false, 3: false };
+  [1, 2, 3].forEach(k => { _live770[k] = k <= remain && stretches.some(st => st.L >= k && okRem(st.L - k)); });
+  if(!_paintDur770(_live770)) return;
+  const k = _dur770;
+  if(!_live770[k]) return;
   const mark = lo => {
     const b = []; for(let p = lo; p < lo + k; p++) b.push(items[p].t);
     b.forEach(t => _blocks770.set(t, b));
     for(let p = lo; p < lo + k; p++){ const r = items[p].r; r.classList.add('blk770'); if(p === lo) r.classList.add('blk770-first'); if(p === lo + k - 1) r.classList.add('blk770-last'); }
   };
-  let i = 0;
-  while(i < items.length){
-    if(!openAt(i)){ i++; continue; }
-    let hi = i; while(hi + 1 < items.length && openAt(hi + 1) && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
-    const L = hi - i + 1;
-    if(L >= k && okRem(L - k)){
-      mark(i);                          // the block at the start of the stretch
-      if(L >= 2 * k) mark(hi - k + 1);  // and the one at its end, when the two do not overlap
+  stretches.forEach(st => {
+    if(st.L >= k && okRem(st.L - k)){
+      mark(st.lo);                              // the block at the start of the stretch
+      if(st.L >= 2 * k) mark(st.hi - k + 1);    // and the one at its end, when the two do not overlap
     }
-    i = hi + 1;
-  }
+  });
 }
 
 // ── Build 748 (Tomas, Dec 8: "What can we do to discourage staff from leaving single slot gaps … for instance, leaving 0915"):
@@ -10518,7 +10559,7 @@ function _renderSingleSlotRow(slot){
   let canClaim = false, lockReason = '';
   if(!isTaken && !isMine){
     if(!shiftWindowOpen)               { canClaim=false; lockReason=openLabel; }
-    else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason='Enter name + code above'; }
+    else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason = _nameCardGated771() ? openLabel : 'Enter name + code above'; } // 771
     else if(!canClaimMore)             { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; }
     else                               { canClaim=true; }
   }
