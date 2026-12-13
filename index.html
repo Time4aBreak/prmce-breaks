@@ -123,6 +123,7 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .slot-row.run774:not(.run774-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 .slot-row.run774-rest .slot-time,.slot-row.run774-rest .slot-name{visibility:hidden}
 .slot-row.run774-own .slot-name{visibility:hidden} /* the owner's later rows: time + Manage, the name once */
+.ubadge777{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;margin-left:6px;vertical-align:middle;white-space:nowrap} /* 777 */
 .runpill774{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;vertical-align:middle;letter-spacing:.02em;white-space:nowrap}
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
 .slot-row.past{opacity:.6;pointer-events:none} /* Build 704: history rows (the 690 fold, opened on purpose) were .38 — too faint on the tablet */
@@ -1096,6 +1097,19 @@ const BOARDER_UNITS = ['ED100', 'ED200', '6S', '7S'];
 const BOARDER_LABELS = { ED100: 'Pod 100', ED200: 'Pod 200', '6S': '6S', '7S': '7S' }; // Build 722 (Tomas, Dec 5 4:18 AM): "drop the ED from the Pod names"
 function isBoarderUnit(u){ return BOARDER_UNITS.includes(u); }
 function unitLabel708(u){ return BOARDER_LABELS[u] || u; }
+// Build 777 (Tomas, Dec 13 1:21 AM: "on the My Shift log rows, is it possible to color block the units. So it's easier to see
+// the time blocks per unit" → mocked wash / badge / both → "I think B, so it won't be too confusing with the current wash
+// behaviours"): the log's unit text becomes a small filled badge whose colour follows the unit's position in this shift's
+// unit list (first unit blue, then violet, rose, teal-grey; anything outside the list grey). Order within the shift, not a
+// fixed colour per unit name — a BN's three or four units are always distinct. No amber (+ My Break), green (Taken) or red
+// (Cancel), and the row backgrounds are untouched (the 762 staged tints, past rows and the NOW edge keep their meaning).
+const UNIT_BADGE_PAL_777 = [['#1e40af','#e3eefc'], ['#5b21b6','#ece8fb'], ['#9d174d','#fce7f3'], ['#0f766e','#e6f4f1']];
+let _unitOrder777 = []; // set by loadBNConfirm per render: this shift's units in dealt order (C_PAIR expanded, boarders included)
+function _unitBadge777(u){
+  const i = _unitOrder777.indexOf(u);
+  const [bg, fg] = i >= 0 && i < UNIT_BADGE_PAL_777.length ? UNIT_BADGE_PAL_777[i] : ['#64748b', '#eef2f3'];
+  return `<span class="ubadge777" style="background:${bg};color:${fg}">${escHTML(unitLabel708(u))}</span>`;
+}
 // Build 712: a boarder area opens and closes (a unit pauses and resumes — Build 455's union-contract words stay for the units)
 // Build 721 (Tomas, Dec 5 12:50 AM: "I forgot to remove references to 'close' or 'closed'… it has to be pause or paused" · "i think we
 // used pause and resume" · "let the toast be consistent with pause and resume verbs"): a boarder area pauses and resumes like any
@@ -2731,7 +2745,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-13-776'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-13-777'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -20047,6 +20061,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
     const units = [];
     scheds.filter(s => s.Status !== 'inactive').forEach(s=>{ try{ JSON.parse(s.Units||'[]').forEach(u=>{ if(!units.includes(u)) units.push(u); }); }catch{} });
     const responsibleUnits = new Set(units);
+    try { _unitOrder777 = expandCPair([...units], dt, shift); } catch(e){ _unitOrder777 = [...units]; } // 777: badge colours by position
 
     // Overlap-aware coverage predicate: does THIS BN actually cover this booking?
     // Build 546: the rule itself now lives in _bnCoversBooking (shared with Breaks Per Unit), unchanged.
@@ -20308,7 +20323,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         // Per-row unit label, used both in active state branches and pre-shift template.
         // Declared at row scope so the pre-shift template (which renders after the
         // state branches) can reference it without scope errors.
-        const unitLabel = rotationUnit ? `· ${unitLabel708(rotationUnit)}` : ''; // Build 711: a boarder area by its label
+        const unitLabel = rotationUnit ? _unitBadge777(rotationUnit) : ''; // Build 711: a boarder area by its label · 777: as a badge
 
         // ── State 1: Own break ─────────────────────────────────────────────
         if(isOwnBreak){
@@ -20367,7 +20382,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
 
           if(bConfirmed){
             rowClass = 'confirmed';
-            centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${escHTML(b.Unit)}</span></span>`;
+            centerHtml = `<span class="filled">${formatNurse(b.NurseName)} ${_unitBadge777(b.Unit)}</span>`;
             { const ri = _runInfo[String(b.Id)]; // Build 456: run line + gaps toggle on the run's first slot
               if(ri && ri.n >= 2 && ri.i === 0 && ri.allConf){
                 const credit = ri.gaps ? gapsGivenCredit(ri.n) : 0; const mins = _runMinutes(ri.n, ri.gaps);
@@ -20378,7 +20393,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             actionHtml = `<span style="font-size:.75rem;color:var(--green);font-weight:600;margin-right:6px">✓ Taken</span>
               <button class="btn btn-ghost btn-sm" onclick="undoBreakStatus(${b.Id})">Undo</button>`;
           } else if(bNotTaken){
-            centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${escHTML(b.Unit)}</span></span>`;
+            centerHtml = `<span class="filled">${formatNurse(b.NurseName)} ${_unitBadge777(b.Unit)}</span>`;
             actionHtml = `<span style="font-size:.75rem;color:var(--muted);font-weight:600;background:var(--bg);border:1px solid var(--border);padding:2px 7px;border-radius:5px;margin-right:6px">✗ Not Taken</span>
               <button class="btn btn-ghost btn-sm" onclick="undoBreakStatus(${b.Id})">Undo</button>`;
           } else {
@@ -20409,7 +20424,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
                                not_taken: ['background:var(--bg);border:1.5px solid var(--muted)', 'var(--muted)', '✗ Not taken'],
                                cancelled: ['background:var(--red-lt);border:1.5px solid var(--red)', 'var(--red)', '✕ Will cancel'] }[stagedAction];
               extraStyle = _st762[0];
-              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${escHTML(b.Unit)}</span></span>
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)} ${_unitBadge777(b.Unit)}</span>
                 <div style="font-size:.78rem;color:${_st762[1]};font-weight:600;margin-top:3px">${_st762[2]} · SUBMIT below</div>`;
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageBreakAction(${b.Id},'${stagedAction}','${escJS(b.NurseName)}','${b.SlotTime}','${b.Unit}')" style="color:var(--muted)">↺ Undo</button>`;
             } else {
@@ -20417,7 +20432,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             const notTakenStyle = 'color:var(--muted)';
             const cancelStyle   = 'color:var(--muted)';
 
-            centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${escHTML(b.Unit)}</span></span>`;
+            centerHtml = `<span class="filled">${formatNurse(b.NurseName)} ${_unitBadge777(b.Unit)}</span>`;
             // Build 442 (Tomas, Sep 11 live): a break can't be confirmed before it has
             // happened — Taken / Not Taken stay inert until the slot's time arrives.
             const _notYet = !isPast; const _gate = _notYet ? ' disabled title="' + fmt12(slot) + " hasn't happened yet\"" : '';
@@ -20510,7 +20525,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               rowClass = '';
               // Build 738 (Tomas): nobody can claim a boarder slot from Sign Up — the nurse rounds the area — so the word is not "Unclaimed"
               centerHtml = rotationUnit && isBoarderUnit(rotationUnit)
-                ? `<span style="color:var(--muted);font-size:.82rem">— ${escHTML(unitLabel708(rotationUnit))} · Boarders —</span>`
+                ? `<span style="color:var(--muted);font-size:.82rem">— Boarders ${_unitBadge777(rotationUnit)} —</span>`
                 : `<span style="color:var(--muted);font-size:.82rem">— Unclaimed ${unitLabel} —</span>`;
               // + Claim is gated until BN's shift has started. + My Break stays
               // open ahead of shift so BN can plan breaks early.
