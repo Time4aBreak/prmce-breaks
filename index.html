@@ -1103,12 +1103,22 @@ function unitLabel708(u){ return BOARDER_LABELS[u] || u; }
 // unit list (first unit blue, then violet, rose, teal-grey; anything outside the list grey). Order within the shift, not a
 // fixed colour per unit name — a BN's three or four units are always distinct. No amber (+ My Break), green (Taken) or red
 // (Cancel), and the row backgrounds are untouched (the 762 staged tints, past rows and the NOW edge keep their meaning).
-const UNIT_BADGE_PAL_777 = [['#1e40af','#e3eefc'], ['#5b21b6','#ece8fb'], ['#9d174d','#fce7f3'], ['#0f766e','#e6f4f1']];
-let _unitOrder777 = []; // set by loadBNConfirm per render: this shift's units in dealt order (C_PAIR expanded, boarders included)
+// Build 778 (Tomas, Dec 13 2:10 AM, 4A and 3A both grey beside 8N blue / 8S violet: "added units got the same color. Can each
+// unit have its own color? And for units that are adjacent can the colors be contrasting"): a FIXED colour per unit. Eight hues
+// cycle down each wing in floor order, so floor-neighbours (8N/8S, 9N/9S, 3A/4A) and the usual 3–4-unit holdings never share
+// a hue; the A and D wings reuse the cycle (a shift holds one wing). Boarder areas take hues their likely D-wing neighbours
+// don't. No pure green, red or amber (Taken / Cancel / + My Break). A unit not in the table is grey.
+const UNIT_COLORS_778 = {
+  // D wing, floor order
+  '6N': '#1d4ed8', '7N': '#be123c', '8N': '#0f766e', '8S': '#6d28d9', '9N': '#b45309', '9S': '#a21caf', '10N': '#475569', '10S': '#0284c7',
+  // A wing, floor order
+  '3A': '#1d4ed8', '4A': '#be123c', '5A': '#0f766e', '6A': '#6d28d9', '7A': '#b45309', '3C': '#a21caf', '4C': '#475569',
+  // boarder areas
+  'ED100': '#0284c7', 'ED200': '#475569', '6S': '#a21caf', '7S': '#6d28d9'
+};
 function _unitBadge777(u){
-  const i = _unitOrder777.indexOf(u);
-  const [bg, fg] = i >= 0 && i < UNIT_BADGE_PAL_777.length ? UNIT_BADGE_PAL_777[i] : ['#64748b', '#eef2f3'];
-  return `<span class="ubadge777" style="background:${bg};color:${fg}">${escHTML(unitLabel708(u))}</span>`;
+  const bg = UNIT_COLORS_778[u] || '#64748b'; // 778: fixed per unit; grey for anything unknown
+  return `<span class="ubadge777" style="background:${bg};color:#fff">${escHTML(unitLabel708(u))}</span>`;
 }
 // Build 712: a boarder area opens and closes (a unit pauses and resumes — Build 455's union-contract words stay for the units)
 // Build 721 (Tomas, Dec 5 12:50 AM: "I forgot to remove references to 'close' or 'closed'… it has to be pause or paused" · "i think we
@@ -2745,7 +2755,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-13-777'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-13-778'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -20061,7 +20071,6 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
     const units = [];
     scheds.filter(s => s.Status !== 'inactive').forEach(s=>{ try{ JSON.parse(s.Units||'[]').forEach(u=>{ if(!units.includes(u)) units.push(u); }); }catch{} });
     const responsibleUnits = new Set(units);
-    try { _unitOrder777 = expandCPair([...units], dt, shift); } catch(e){ _unitOrder777 = [...units]; } // 777: badge colours by position
 
     // Overlap-aware coverage predicate: does THIS BN actually cover this booking?
     // Build 546: the rule itself now lives in _bnCoversBooking (shared with Breaks Per Unit), unchanged.
