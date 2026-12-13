@@ -2731,7 +2731,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-13-774'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-13-775'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9655,19 +9655,21 @@ async function _loadSlotsCore(silent=false, opts={}){
       _done705 = true; // 705: carry on — the claimed breaks behind us still render, under the history fold (no live rows can follow: every rotation slot is past)
     }
 
-    // Include the nurse's own future claimed slots even if outside the rotation window
-    // Past slots are already kept by the main filter via bMap — don't add them again
-    // here or they can reappear after transfers/cancels change the bMap
-    if(nurseName){
+    // Every future staff claim on this unit is listed, whoever holds it, even outside the rotation window — the rotation decides
+    // what is claimable, not what is visible. (Build 775, Tomas, Dec 13 12:12 AM: "why am i not seeing all carlo's and Irish
+    // slots on sign up" — breaks logged or moved onto 6N at times the rotation gives 7N were drawn only for their owner with
+    // name + code in; past claims were already shown to everyone.) Past slots are kept by the main filter via bMap — don't add
+    // them again here or they can reappear after transfers/cancels change the bMap.
+    {
+      let _added775 = false;
       bookings.forEach(b => {
         const normTime = String(b.SlotTime).padStart(4,'0');
         if(shift === 'Day' && toMin(normTime) >= SLOT_CUTOFF_DAY) return; // outside Day window
+        if(shift === 'Noc' && sortKey(normTime,'Noc') >= sortKey(fromMin(getDayOverlapMax()),'Noc')) return; // past the Noc staff cutoff
         if(isPast(normTime, shift)) return; // past slots already handled by main filter
-        if(isStaffBooking(b) && b.NurseName === nurseName && !future.includes(normTime)){
-          future.push(normTime);
-        }
+        if(isStaffBooking(b) && !future.includes(normTime)){ future.push(normTime); _added775 = true; }
       });
-      future.sort((a,b2) => sortKey(a,shift) - sortKey(b2,shift));
+      if(_added775) future.sort((a,b2) => sortKey(a,shift) - sortKey(b2,shift));
     }
     if(!future.length){
       if(silent){ loader.style.display='none'; return; }
