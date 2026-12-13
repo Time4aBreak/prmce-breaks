@@ -123,6 +123,13 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .slot-row.run774:not(.run774-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 .slot-row.run774-rest .slot-time,.slot-row.run774-rest .slot-name{visibility:hidden}
 .slot-row.run774-own .slot-name{visibility:hidden} /* the owner's later rows: time + Manage, the name once */
+/* Build 780 (Tomas, Dec 13 3:25 AM, the tablet at 2:37 AM: a past run drawn as a card and two empty cards — "Is it possible to
+   group the same block slots into one block that's the same size as its slots?"): the merged edges above never won from 700 px —
+   704's `#slotsList .slot-row` (an id) re-rounds and re-spaces every row — and `.taken.past` put the grey edge back between
+   history rows. The same edges, restated under #slotsList so they win at every width: a run or a 770 block is one card. */
+#slotsList .slot-row.run774{border-color:var(--teal)}
+#slotsList .slot-row.run774:not(.run774-last),#slotsList .slot-row.blk770:not(.blk770-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
+#slotsList .slot-row.run774:not(.run774-first),#slotsList .slot-row.blk770:not(.blk770-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 .ubadge777{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;vertical-align:middle;white-space:nowrap;min-width:40px;text-align:center;box-sizing:border-box} /* 777 · 779: its own column on the log, so no side margin and one footprint */
 .runpill774{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;vertical-align:middle;letter-spacing:.02em;white-space:nowrap}
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
@@ -2755,7 +2762,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-13-779'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-13-781'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9682,15 +9689,18 @@ async function _loadSlotsCore(silent=false, opts={}){
     // Every future staff claim on this unit is listed, whoever holds it, even outside the rotation window — the rotation decides
     // what is claimable, not what is visible. (Build 775, Tomas, Dec 13 12:12 AM: "why am i not seeing all carlo's and Irish
     // slots on sign up" — breaks logged or moved onto 6N at times the rotation gives 7N were drawn only for their owner with
-    // name + code in; past claims were already shown to everyone.) Past slots are kept by the main filter via bMap — don't add
-    // them again here or they can reappear after transfers/cancels change the bMap.
+    // name + code in.) Build 781 (Tomas, Dec 13 3:36 AM, the log beside Sign Up: Erika's 10:55/11:15/11:35 and Emily's three
+    // on 7N were on the log, Sign Up's history had "10:55 PM Erika" alone — "WHy doesn't the log match sign up?"): 775 skipped
+    // past claims, trusting the main filter to keep them — it keeps past claims on ROTATION slots only (the rotation test above
+    // runs before the bMap one), so a past claim at a time the rotation gave the other unit vanished from the history the moment
+    // it was over, and a run lost its pill. Past claims are listed too now; the shift's history is every break on the unit. The
+    // dedupe (`future.includes`) keeps a rotation slot from being added twice, and a cancelled booking is not in `bookings`.
     {
       let _added775 = false;
       bookings.forEach(b => {
         const normTime = String(b.SlotTime).padStart(4,'0');
         if(shift === 'Day' && toMin(normTime) >= SLOT_CUTOFF_DAY) return; // outside Day window
         if(shift === 'Noc' && sortKey(normTime,'Noc') >= sortKey(fromMin(getDayOverlapMax()),'Noc')) return; // past the Noc staff cutoff
-        if(isPast(normTime, shift)) return; // past slots already handled by main filter
         if(isStaffBooking(b) && !future.includes(normTime)){ future.push(normTime); _added775 = true; }
       });
       if(_added775) future.sort((a,b2) => sortKey(a,shift) - sortKey(b2,shift));
@@ -10306,6 +10316,10 @@ function togglePending(slotTime, slotShift, bn, srcDt){
 // the name on the first row, the other rows keep their height and show nothing (.run774-rest). When the viewer IS that
 // nurse (name + code in, 'mine' rows), every row keeps its time and its Manage and only the repeated name is blanked
 // (.run774-own). Single claims are untouched. Keyless rows (transfers, + Log) group like any other; nobody owns them.
+// Build 780: the merged edges are restated under #slotsList (see the CSS) so the card is one card from 700 px and in the history
+// fold too; and a run is grouped within its side of the fold — the past rows under "Review Shift History" are one block with
+// their own length, the rows still on screen another (at 2:37 a 2:15–2:55 run reads "2:15 Sushila" in history and "2:35
+// Sushila · 30 min" on the list; folded, the list no longer shows two nameless rows).
 // Build 776 (Tomas, Dec 13 12:35 AM, 6N's three runs: the first row "Call Christlyne Rivera …", the next two "Call your break
 // nurse …" — "The wording should be consistent with the first row … look for all references to 'you' and avoid"): a keyless
 // row outside the rotation has no stream name, so it now names the break nurse from the booking's CoveredBy stamp, then the
@@ -10325,7 +10339,7 @@ function _paintRuns774(){
     if(seen.has(t)){ seen.get(t).multi = true; return; }
     const b = c.bMap[t];
     const nurse = (b && isStaffBooking(b)) ? String(b.NurseName || '') : ''; // a staged (not yet submitted) row has no booking in bMap, so it never groups
-    const it = { t, r, nurse, m: sortKey(t, S.shift), multi: false, mine: r.classList.contains('mine') };
+    const it = { t, r, nurse, m: sortKey(t, S.shift), multi: false, mine: r.classList.contains('mine'), hist: !!r.closest('#slotHistBody690') }; // 780: which side of the fold
     seen.set(t, it); items.push(it);
   });
   let i = 0;
@@ -10333,7 +10347,7 @@ function _paintRuns774(){
     const a = items[i];
     if(!a.nurse || a.multi){ i++; continue; }
     let hi = i;
-    while(hi + 1 < items.length && items[hi + 1].nurse === a.nurse && !items[hi + 1].multi && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
+    while(hi + 1 < items.length && items[hi + 1].nurse === a.nurse && !items[hi + 1].multi && items[hi + 1].hist === a.hist && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++; // 780: a run that straddles the fold is two blocks — the folded half would otherwise take the name and the pill with it, leaving blank rows on screen
     if(hi > i){
       const own = items.slice(i, hi + 1).every(it => it.mine);
       for(let p = i; p <= hi; p++){
