@@ -110,9 +110,20 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .slot-row.blk770{border-color:var(--teal)}
 .slot-row.blk770:not(.blk770-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
 .slot-row.blk770:not(.blk770-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
-.dur-chip{padding:4px 11px;border:1.5px solid var(--border);border-radius:999px;background:var(--card);color:var(--text);font-weight:600;font-size:.8rem;font-family:inherit;cursor:pointer;line-height:1.2}
+/* 774 (Tomas: "more prominent"): one full-width row, three equal chips the size of the Select buttons */
+.dur-lbl{font-size:.8rem;font-weight:700;letter-spacing:.02em;color:var(--muted)}
+.dur-chip{flex:1 1 0;text-align:center;padding:9px 0;border:2px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-weight:700;font-size:1rem;font-family:inherit;cursor:pointer;line-height:1.2}
+.dur-chip::after{content:' min';font-size:.78rem;font-weight:500;opacity:.8}
 .dur-chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
 .dur-chip.off{opacity:.38;cursor:default} /* 772: no clean block for it, or not enough claims left */
+/* 774: a submitted run (same nurse, consecutive slots) reads as one break — merged card, the name once on the first row with its
+   length, the other rows keep their height but show nothing; the owner (name + code in) sees every row's time and Manage */
+.slot-row.run774{border-color:var(--teal)}
+.slot-row.run774:not(.run774-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
+.slot-row.run774:not(.run774-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
+.slot-row.run774-rest .slot-time,.slot-row.run774-rest .slot-name{visibility:hidden}
+.slot-row.run774-own .slot-name{visibility:hidden} /* the owner's later rows: time + Manage, the name once */
+.runpill774{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;vertical-align:middle;letter-spacing:.02em;white-space:nowrap}
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
 .slot-row.past{opacity:.6;pointer-events:none} /* Build 704: history rows (the 690 fold, opened on purpose) were .38 — too faint on the tablet */
 .slot-row.locked{cursor:not-allowed;background:#f3f6f6;border-color:#dde6e6} /* Build 703: the row's tint says "not yet"; the text is no longer faded (50 % opacity put it near 2:1 on the tablet) */
@@ -343,14 +354,13 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
       ⚠ Your Vocera name and your 3 characters are both required.
     </div>
     <div id="nameWindowHint" style="display:none;font-size:.8rem;color:var(--day);font-weight:500;margin-top:6px"></div>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
-      <div id="durRow770" style="display:none;align-items:center;gap:6px;font-size:.78rem;color:var(--muted)"><!-- Build 770: Break 15 · 30 · 45 -->
-        <span>Break</span>
-        <button type="button" class="dur-chip" data-k="1" onclick="setDur770(1)" aria-label="15 minutes, one slot">15</button>
-        <button type="button" class="dur-chip on" data-k="2" onclick="setDur770(2)" aria-label="30 minutes, two slots in a row">30</button>
-        <button type="button" class="dur-chip" data-k="3" onclick="setDur770(3)" aria-label="45 minutes, three slots in a row">45</button>
-        <span>min</span>
-      </div>
+    <div id="durRow770" style="display:none;align-items:center;gap:8px;margin-top:10px"><!-- Build 770: Break 15 · 30 · 45 · 774: its own full-width row, "min" on the chips -->
+      <span class="dur-lbl">Break</span>
+      <button type="button" class="dur-chip" data-k="1" onclick="setDur770(1)" aria-label="15 minutes, one slot">15</button>
+      <button type="button" class="dur-chip on" data-k="2" onclick="setDur770(2)" aria-label="30 minutes, two slots in a row">30</button>
+      <button type="button" class="dur-chip" data-k="3" onclick="setDur770(3)" aria-label="45 minutes, three slots in a row">45</button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:flex-end;margin-top:6px">
       <button class="btn btn-ghost btn-sm" style="font-size:.72rem;white-space:nowrap;margin-left:8px" onclick="clearNameExt()">✕ Clear</button>
     </div>
     <!-- Booking status after name+ext+unit entered -->
@@ -1733,7 +1743,7 @@ function _slotHuddleNote733(c){ // Build 675's case: the huddle slot is ALSO blo
 function _gapNudgeOn(sh){ let v = null; try { v = syncedLS.get('gapNudge'); } catch(e){} return !(v && typeof v === 'object' && v[sh] === false); }
 function _gapNudgeToggle751(sh){
   const on = _gapNudgeOn(sh);
-  return `<span class="gapnudge" data-sh="${sh}" style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted)">Gap nudge <span class="toggle" style="font-size:.78rem"><span class="toggle-opt${on ? ' active' : ''}" onclick="_gapNudgeSet('${sh}', true)">On</span><span class="toggle-opt${on ? '' : ' active'}" onclick="_gapNudgeSet('${sh}', false)">Off</span></span></span>`;
+  return `<span class="gapnudge" data-sh="${sh}" style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted)">Gap nudge <span class="toggle" style="font-size:.78rem" title="Break chips, clean-block outlines and the Submit prompt for this shift"><span class="toggle-opt${on ? ' active' : ''}" onclick="_gapNudgeSet('${sh}', true)">On</span><span class="toggle-opt${on ? '' : ' active'}" onclick="_gapNudgeSet('${sh}', false)">Off</span></span></span>`;
 }
 function _gapNudgeRepaint751(){ document.querySelectorAll('#slotCfgBody .gapnudge').forEach(el => { el.outerHTML = _gapNudgeToggle751(el.dataset.sh); }); }
 async function _gapNudgeSet(sh, on){
@@ -2721,7 +2731,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-12-772'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-13-774'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9917,7 +9927,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       viewDate: dt, // Build 347: the loader's date local is dt — 346 referenced a name that didn't exist (dateStr), crashing the render
       shiftIsActive // Build 690: the repaint folds past rows the same way
     };
-    _paintBlocks770(); // Build 770
+    _paintDecor774(); // Build 770/774
     // Build 614: this load's baseline for the tick's gate (see _revP614 above)
     _revP614.then(r => { if(_ep317 !== _slotLoadEpoch || !r) return; if(r.BNBookings || r.BNSchedule) _slotsLastRev = `${r.BNBookings || ''}|${r.BNSchedule || ''}`; if(r.BNState) _slotsLastStateRev = String(r.BNState); if(r.BNSchedule) _tick3CSchedRev = String(r.BNSchedule); }).catch(() => {}); // 622: the flag was derived from this load's read
 
@@ -10002,6 +10012,7 @@ async function silentRefreshSlots(){
           if(_onSignUp) refreshStaffUnitGridIfChanged();
           _markFetched642(_keys642, _stRevNow);
           if((_ch || []).includes('slotConfig') || (_watch642.length && (_ch || []).some(k => _watch642.includes(k)))) loadSlots(true);
+          else if((_ch || []).includes('gapNudge')) _paintBlocks770(); // Build 773: the switch now paints the chips and outlines — repaint, no fetch
         }).catch(()=>{});
         if(_watch642.length) await _p642;
       }
@@ -10126,7 +10137,7 @@ function renderSlotsFromCache(){
   html = _histFold690(hist) + html; // Build 690
   list.innerHTML = html;
   list.dataset.lastHtml = html;
-  _paintBlocks770(); // Build 770
+  _paintDecor774(); // Build 770/774
 }
 // Build 690 (Tomas, Dec 1 1:37 AM: "I think the fold would be nice … just 'Review Shift History'"): during a shift in progress Sign
 // Up keeps the past slots that were CLAIMED (the record) and hides past open ones; by 3 AM the live slots sat under a column of
@@ -10261,6 +10272,49 @@ function togglePending(slotTime, slotShift, bn, srcDt){
 // stay plain (a 30 in a 3-stretch shows nothing). One tap on any row of an outlined block stages the whole block
 // (togglePending fans out); a tap on a staged row unstages that row alone. Repainted after every render, every row repaint
 // and every chip. The 748 nudge at Submit is unchanged — it remains the backstop for picks the outlines did not steer.
+// ── Build 774 (Tomas, Dec 12 11:30–11:53 PM: "once the slots are submitted can the run be grouped and show the duration" →
+// "show the staff name once and only show the start time of the run with the duration … it still shows the spacing of the
+// other rows in the group … when name/code is entered manage appears for all the rows in the group"): a DOM post-pass over
+// the standard list, after every render. A run = this nurse's consecutive submitted claims (rows 20 min apart, same stored
+// NurseName from the render cache's bMap, single-stream, not staged). Rows ≥ 2: the merged border, a "<n×15> min" pill after
+// the name on the first row, the other rows keep their height and show nothing (.run774-rest). When the viewer IS that
+// nurse (name + code in, 'mine' rows), every row keeps its time and its Manage and only the repeated name is blanked
+// (.run774-own). Single claims are untouched. Keyless rows (transfers, + Log) group like any other; nobody owns them.
+function _paintRuns774(){
+  const list = document.getElementById('slotsList'); if(!list) return;
+  const rows = [...list.querySelectorAll('.slot-row[data-slot]')];
+  rows.forEach(r => { r.classList.remove('run774', 'run774-first', 'run774-last', 'run774-rest', 'run774-own'); r.querySelectorAll('.runpill774').forEach(p => p.remove()); });
+  const c = _slotRenderCache; if(!c || !c.bMap || S.shift === 'Other' || c.shift !== S.shift) return;
+  const seen = new Map(), items = [];
+  rows.forEach(r => {
+    const t = r.dataset.slot;
+    if(seen.has(t)){ seen.get(t).multi = true; return; }
+    const b = c.bMap[t];
+    const nurse = (b && isStaffBooking(b)) ? String(b.NurseName || '') : ''; // a staged (not yet submitted) row has no booking in bMap, so it never groups
+    const it = { t, r, nurse, m: sortKey(t, S.shift), multi: false, mine: r.classList.contains('mine') };
+    seen.set(t, it); items.push(it);
+  });
+  let i = 0;
+  while(i < items.length){
+    const a = items[i];
+    if(!a.nurse || a.multi){ i++; continue; }
+    let hi = i;
+    while(hi + 1 < items.length && items[hi + 1].nurse === a.nurse && !items[hi + 1].multi && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
+    if(hi > i){
+      const own = items.slice(i, hi + 1).every(it => it.mine);
+      for(let p = i; p <= hi; p++){
+        const r = items[p].r; r.classList.add('run774');
+        if(p === i) r.classList.add('run774-first'); else r.classList.add(own ? 'run774-own' : 'run774-rest');
+        if(p === hi) r.classList.add('run774-last');
+      }
+      const nameCell = items[i].r.querySelector('.slot-name');
+      if(nameCell) nameCell.insertAdjacentHTML('beforeend', `<span class="runpill774">${(hi - i + 1) * 15} min</span>`);
+    }
+    i = hi + 1;
+  }
+}
+function _paintDecor774(){ _paintRuns774(); _paintBlocks770(); }
+
 let _dur770 = 2;
 const _blocks770 = new Map(); // slot → the block's slots (this view, this paint)
 let _blockTap770 = false;
@@ -10284,7 +10338,9 @@ function _paintDur770(live){
   const row = document.getElementById('durRow770'); if(!row) return false;
   if(!_durIdentityOk770()) _dur770 = 2; // the next nurse starts at 30
   const remain = _durRemain770();
-  const show = _durIdentityOk770() && !!S.unit && S.shift !== 'Other' && remain >= 1;
+  // Build 773 (Tomas, Dec 12 11:17 PM: "let's do 1 switch"): the per-shift Gap nudge setting (751) now covers the whole idea —
+  // the chips and outlines before the tap as well as the dialog after Submit. Off for a shift = the plain pre-770 list.
+  const show = _durIdentityOk770() && !!S.unit && S.shift !== 'Other' && remain >= 1 && _gapNudgeOn(S.shift);
   row.style.display = show ? 'flex' : 'none';
   if(!show) return false;
   if(live && !live[_dur770]){ const best = [3, 2, 1].find(k => live[k]); if(best) _dur770 = best; }
@@ -10488,7 +10544,7 @@ function _updateSlotRow(slot){
     oldRows[0].before(...newRows);
     oldRows.forEach(r => r.remove());
   }
-  _paintBlocks770(); // Build 770: a row changed, the blocks around it may have
+  _paintDecor774(); // Build 770/774: a row changed, the blocks and runs around it may have
 }
 
 function _updateOtherSlotRow(slot, slotShift){
