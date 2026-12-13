@@ -123,7 +123,7 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .slot-row.run774:not(.run774-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 .slot-row.run774-rest .slot-time,.slot-row.run774-rest .slot-name{visibility:hidden}
 .slot-row.run774-own .slot-name{visibility:hidden} /* the owner's later rows: time + Manage, the name once */
-.ubadge777{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;margin-left:6px;vertical-align:middle;white-space:nowrap} /* 777 */
+.ubadge777{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;vertical-align:middle;white-space:nowrap;min-width:40px;text-align:center;box-sizing:border-box} /* 777 · 779: its own column on the log, so no side margin and one footprint */
 .runpill774{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;vertical-align:middle;letter-spacing:.02em;white-space:nowrap}
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
 .slot-row.past{opacity:.6;pointer-events:none} /* Build 704: history rows (the 690 fold, opened on purpose) were .38 — too faint on the tablet */
@@ -237,7 +237,7 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 
   /* My Shift tab mobile */
   .bn-slot-grid{grid-template-columns:repeat(auto-fill,minmax(68px,1fr)) !important}
-  .bn-confirm-row{grid-template-columns:72px 1fr !important;gap:6px !important}
+  .bn-confirm-row{grid-template-columns:72px minmax(44px,auto) 1fr !important;gap:6px !important} /* 779: time · unit · name */
   .bn-confirm-actions{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
   .bn-card-hd{flex-wrap:wrap !important;gap:6px !important}
   .bn-apply-all{font-size:.75rem !important;padding:7px 10px !important;white-space:normal !important;text-align:center}
@@ -2755,7 +2755,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-13-778'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-13-779'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -20332,7 +20332,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         // Per-row unit label, used both in active state branches and pre-shift template.
         // Declared at row scope so the pre-shift template (which renders after the
         // state branches) can reference it without scope errors.
-        const unitLabel = rotationUnit ? _unitBadge777(rotationUnit) : ''; // Build 711: a boarder area by its label · 777: as a badge
+        // 711's per-row unit label became a badge in 777; in 779 it is the row's own column (_ub779 below), not part of any state's text
 
         // ── State 1: Own break ─────────────────────────────────────────────
         if(isOwnBreak){
@@ -20391,7 +20391,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
 
           if(bConfirmed){
             rowClass = 'confirmed';
-            centerHtml = `<span class="filled">${formatNurse(b.NurseName)} ${_unitBadge777(b.Unit)}</span>`;
+            centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>`;
             { const ri = _runInfo[String(b.Id)]; // Build 456: run line + gaps toggle on the run's first slot
               if(ri && ri.n >= 2 && ri.i === 0 && ri.allConf){
                 const credit = ri.gaps ? gapsGivenCredit(ri.n) : 0; const mins = _runMinutes(ri.n, ri.gaps);
@@ -20402,7 +20402,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             actionHtml = `<span style="font-size:.75rem;color:var(--green);font-weight:600;margin-right:6px">✓ Taken</span>
               <button class="btn btn-ghost btn-sm" onclick="undoBreakStatus(${b.Id})">Undo</button>`;
           } else if(bNotTaken){
-            centerHtml = `<span class="filled">${formatNurse(b.NurseName)} ${_unitBadge777(b.Unit)}</span>`;
+            centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>`;
             actionHtml = `<span style="font-size:.75rem;color:var(--muted);font-weight:600;background:var(--bg);border:1px solid var(--border);padding:2px 7px;border-radius:5px;margin-right:6px">✗ Not Taken</span>
               <button class="btn btn-ghost btn-sm" onclick="undoBreakStatus(${b.Id})">Undo</button>`;
           } else {
@@ -20411,13 +20411,13 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             const _xferOpen = _prodLogXferOpen.has(String(b.Id)); // Build 591
             if(stagedAction === 'transfer'){ // Build 591: queued transfer — teal like a queued claim, Undo unstages
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
-              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${b.Unit}</span></span>
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>
                 <div style="font-size:.78rem;color:var(--teal-dk);font-weight:600;margin-top:3px">→ Transfer to ${formatNurse(staged.toName)}${staged.toUnit && staged.toUnit !== b.Unit ? ` on ${escHTML(unitLabel708(staged.toUnit))}` : ''} · SUBMIT below</div>`; // 761 · 766 the unit when it changes (formatNurse: a move keeps the stored name)
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageLogTransfer(${b.Id})" style="color:var(--muted)">↺ Undo</button>`;
             } else if(_xferOpen){ // Build 591: the name box — name only (563), Enter or ✓ queues, ✕ closes
               const _typed = _prodLogXferName.get(String(b.Id)) || '';
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
-              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}<span style="color:var(--muted);font-size:.78rem"> · ${b.Unit}</span></span>
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>
                 <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap">
                   <span style="font-size:.78rem;color:var(--teal-dk);font-weight:600;white-space:nowrap">→ Transfer to</span>
                   <input id="xferName_${b.Id}" type="text" placeholder="Vocera Name" value="${escHTML(_typed)}" autocomplete="off" oninput="onLogTransferInput(${b.Id}, this)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); stageLogTransfer(${b.Id},'${esc(b.NurseName)}','${b.SlotTime}','${b.Unit}'); }" style="flex:1 1 120px;min-width:110px;max-width:260px;padding:6px 8px;font-size:.85rem;border:1px solid var(--border);border-radius:6px">
@@ -20433,7 +20433,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
                                not_taken: ['background:var(--bg);border:1.5px solid var(--muted)', 'var(--muted)', '✗ Not taken'],
                                cancelled: ['background:var(--red-lt);border:1.5px solid var(--red)', 'var(--red)', '✕ Will cancel'] }[stagedAction];
               extraStyle = _st762[0];
-              centerHtml = `<span class="filled">${formatNurse(b.NurseName)} ${_unitBadge777(b.Unit)}</span>
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>
                 <div style="font-size:.78rem;color:${_st762[1]};font-weight:600;margin-top:3px">${_st762[2]} · SUBMIT below</div>`;
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageBreakAction(${b.Id},'${stagedAction}','${escJS(b.NurseName)}','${b.SlotTime}','${b.Unit}')" style="color:var(--muted)">↺ Undo</button>`;
             } else {
@@ -20441,7 +20441,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             const notTakenStyle = 'color:var(--muted)';
             const cancelStyle   = 'color:var(--muted)';
 
-            centerHtml = `<span class="filled">${formatNurse(b.NurseName)} ${_unitBadge777(b.Unit)}</span>`;
+            centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>`;
             // Build 442 (Tomas, Sep 11 live): a break can't be confirmed before it has
             // happened — Taken / Not Taken stay inert until the slot's time arrives.
             const _notYet = !isPast; const _gate = _notYet ? ' disabled title="' + fmt12(slot) + " hasn't happened yet\"" : '';
@@ -20461,8 +20461,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
           if(stagedClaim){
             // Staged walk-up claim — teal border, compact display, Unstage button
             extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
-            centerHtml = `<span style="color:var(--teal-dk);font-weight:600">queued · ${escHTML(stagedClaim.nurseName)} · SUBMIT below</span>
-              <span style="color:var(--muted);font-size:.78rem"> ${unitLabel}</span>`;
+            centerHtml = `<span style="color:var(--teal-dk);font-weight:600">queued · ${escHTML(stagedClaim.nurseName)} · SUBMIT below</span>`;
             actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageClaim('${slot}')" style="color:var(--muted)">↺ Undo</button>`;
           } else if(_prodLogExpanded.has(slot)){
             // Expanded inline-claim form with Apply to more.
@@ -20504,7 +20503,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               })
               .join(' ');
 
-            centerHtml = `<span style="color:var(--muted);font-size:.82rem">Unclaimed ${unitLabel}</span>
+            centerHtml = `<span style="color:var(--muted);font-size:.82rem">Unclaimed</span>
               <div style="display:flex;gap:4px;margin-top:6px;align-items:center">
                 <select id="claimUnit_${slot}" style="width:70px;padding:4px 6px;font-size:.8rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text)">${_unitOpts}</select>
                 <input type="text" id="claimName_${slot}" placeholder="Nurse name" autocomplete="off" value="${escHTML(savedInputs.name)}" oninput="_prodLogCaptureInputs('${slot}')" style="flex:1;min-width:60px;padding:4px 8px;font-size:.8rem;border:1px solid var(--border);border-radius:6px">
@@ -20527,15 +20526,14 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             if(stagedAdd){
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
               rowClass = '';
-              centerHtml = `<span style="color:var(--teal-dk);font-weight:600">queued · ☕ My break</span>
-                <span style="color:var(--muted);font-size:.78rem"> ${unitLabel}</span>`;
+              centerHtml = `<span style="color:var(--teal-dk);font-weight:600">queued · ☕ My break</span>`;
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageAddBreak('${slot}','${esc(rotationUnit || '')}')" style="color:var(--muted)">↺ Undo</button>`;
             } else {
               rowClass = '';
               // Build 738 (Tomas): nobody can claim a boarder slot from Sign Up — the nurse rounds the area — so the word is not "Unclaimed"
               centerHtml = rotationUnit && isBoarderUnit(rotationUnit)
-                ? `<span style="color:var(--muted);font-size:.82rem">— Boarders ${_unitBadge777(rotationUnit)} —</span>`
-                : `<span style="color:var(--muted);font-size:.82rem">— Unclaimed ${unitLabel} —</span>`;
+                ? `<span style="color:var(--muted);font-size:.82rem">— Boarders —</span>`
+                : `<span style="color:var(--muted);font-size:.82rem">— Unclaimed —</span>`;
               // + Claim is gated until BN's shift has started. + My Break stays
               // open ahead of shift so BN can plan breaks early.
               const claimBtn = _claimOpen
@@ -20558,13 +20556,20 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         const _centerHtmlFinal = _isOffWindow
           ? `<span style="color:var(--muted);font-size:.82rem">🕐 Outside scheduled hours</span>`
           : _isPreShift
-            ? `<span style="color:var(--muted);font-size:.82rem">🕐 Before start time<span style="margin-left:8px">${unitLabel}</span></span>`
+            ? `<span style="color:var(--muted);font-size:.82rem">🕐 Before start time</span>`
             : centerHtml;
 
         const _isNowSlot = _nowSlotStr && slot === _nowSlotStr;
         const _nowStyle = _isNowSlot ? 'border-left:4px solid #00897b;' : ''; // Build 266: edge only, plain fill (Tomas's call)
-        return `<div class="slot-row bn-confirm-row ${rowClass}"${_isNowSlot ? ' data-nowslot="1"' : ''} style="${_nowStyle}${_preShiftStyle}margin-bottom:6px;display:grid;grid-template-columns:90px 1fr auto;gap:10px;align-items:center;padding:10px 12px;${extraStyle}">
-          <div class="slot-time">${fmt12(slot)}${_isNowSlot ? ' <span style="background:#00897b;color:#fff;border-radius:99px;padding:0 6px;font-size:.62rem;font-weight:700;vertical-align:middle">NOW</span>' : ''}</div>
+        // Build 779 (Tomas, Dec 13 2:23 AM: "If we place the chip in front of the row will things line up better" → mocked lead /
+        // own column / before the time → "own column between time and name"): the unit badge is the row's second column, so the
+        // colours run in one straight stripe and the names start on one line. A claimed row shows the break's unit, an open or
+        // pre-shift slot its rotation unit; the BN's own break, blocked slots and off-window rows leave the column empty.
+        const _rowUnit779 = (isOwnBreak || isHardBlocked || _isOffWindow) ? '' : (b ? b.Unit : rotationUnit);
+        const _ub779 = _rowUnit779 ? _unitBadge777(_rowUnit779) : '';
+        return `<div class="slot-row bn-confirm-row ${rowClass}"${_isNowSlot ? ' data-nowslot="1"' : ''} style="${_nowStyle}${_preShiftStyle}margin-bottom:6px;display:grid;grid-template-columns:90px minmax(44px,auto) 1fr auto;gap:8px;align-items:center;padding:10px 12px;${extraStyle}">
+          <div class="slot-time">${fmt12(slot)}${_isNowSlot ? '<span style="display:block;width:max-content;margin-top:2px;background:#00897b;color:#fff;border-radius:99px;padding:0 6px;font-size:.62rem;font-weight:700;line-height:1.5">NOW</span>' : ''}</div><!-- 779: the pill sits under the time, so it never runs under the unit badge (it used to spill over the name) -->
+          <div class="ubcol779">${_ub779}</div>
           <div>${_centerHtmlFinal}</div>
           <div class="bn-confirm-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">${_isOffWindow ? '' : actionHtml}</div> <!-- Build 245: no claims outside scheduled hours -->
         </div>`;
