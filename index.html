@@ -2774,7 +2774,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-14-783'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-14-784'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9940,7 +9940,8 @@ async function _loadSlotsCore(silent=false, opts={}){
       } else if(canClaim){
         actionHtml = `<button class="btn btn-primary btn-sm" onclick="togglePending('${slot}', null, '${_bnEsc}')">+ Select</button>`;
       }
-      const _rowHtml690 = `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}" style="${rowStyle}">
+      const _pre784 = !canClaim && !isTaken && !isMine && !isPastSlot && lockReason === 'Enter name + code above'; // 784: open but for a name — the chips and outlines count it
+      const _rowHtml690 = `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}"${_pre784 ? ' data-pre784="1"' : ''} style="${rowStyle}">
         <div class="slot-time" style="${timeStyle}">${fmt12(slot)}</div>
         <div class="slot-name ${booking||isPending?'filled':''}">${nameCellHtml}</div>
         <div>${actionHtml}</div>
@@ -10392,15 +10393,24 @@ function setDur770(k){ k = Math.max(1, Math.min(3, Number(k) || 2)); if(_live770
 // combination for it?" → "Let's try greyed out"): a chip is live only when the list holds a clean block of its length AND the
 // nurse has that many claims left; a dead chip stays visible, greyed and not tappable (one look for both reasons — the
 // allowance chips were hidden before). A selection that goes dead falls to the largest live chip. The row itself still hides
-// when nothing at all is claimable (no identity, no unit, the Other view, allowance 0 — e.g. before the window opens).
+// when nothing at all is claimable (no unit, the Other view, allowance 0 — e.g. before the window opens; 784: no longer for a
+// missing name).
 let _live770 = null;
+// Build 784 (Tomas, Dec 13 9:58 PM: "I need to make the duration chips selectable without requiring entry of name/code"): the
+// chips and the outlines no longer wait for the name. A row that needs only a name (the window is open, nobody holds it, the
+// row reads "Enter name + code above") carries data-pre784 and counts as open for the blocks, so a nurse can tap 45 and see
+// where a 45 would fit before typing anything; the allowance before a name is the ramp's full allowance (nothing owned). The
+// chip picked before the name survives the name going in (770's "a new identity starts at 30" reset is gone); the chip goes
+// back to 30 when the name box empties — Clear, the shared-tablet idle clear, a submit — so the next nurse starts at 30.
+let _hadName784 = false;
+function _hasPre784(){ return !!document.querySelector('#slotsList .slot-row[data-pre784]'); }
 function _paintDur770(live){
   const row = document.getElementById('durRow770'); if(!row) return false;
-  if(!_durIdentityOk770()) _dur770 = 2; // the next nurse starts at 30
+  { const hasName = !!(((document.getElementById('nurseName') || {}).value) || '').trim(); if(_hadName784 && !hasName) _dur770 = 2; _hadName784 = hasName; } // 784
   const remain = _durRemain770();
   // Build 773 (Tomas, Dec 12 11:17 PM: "let's do 1 switch"): the per-shift Gap nudge setting (751) now covers the whole idea —
   // the chips and outlines before the tap as well as the dialog after Submit. Off for a shift = the plain pre-770 list.
-  const show = _durIdentityOk770() && !!S.unit && S.shift !== 'Other' && remain >= 1 && _gapNudgeOn(S.shift);
+  const show = (_durIdentityOk770() || _hasPre784()) && !!S.unit && S.shift !== 'Other' && remain >= 1 && _gapNudgeOn(S.shift); // 784: or rows that need only a name
   row.style.display = show ? 'flex' : 'none';
   if(!show) return false;
   if(live && !live[_dur770]){ const best = [3, 2, 1].find(k => live[k]); if(best) _dur770 = best; }
@@ -10424,7 +10434,7 @@ function _paintBlocks770(){
     const t = r.dataset.slot;
     if(byT.has(t)){ byT.get(t).multi = true; return; }
     const btn = r.querySelector('button');
-    const it = { t, r, open: !!(btn && /\+ Select/.test(btn.textContent)), m: sortKey(t, S.shift), multi: false };
+    const it = { t, r, open: !!(btn && /\+ Select/.test(btn.textContent)) || r.hasAttribute('data-pre784'), m: sortKey(t, S.shift), multi: false }; // 784: a row that needs only a name is open too
     byT.set(t, it); items.push(it);
   });
   const openAt = i => i >= 0 && i < items.length && items[i].open && !items[i].multi;
@@ -10735,7 +10745,8 @@ function _renderSingleSlotRow(slot){
   } else if(canClaim){
     actionCell = `<button class="btn btn-primary btn-sm" onclick="togglePending('${slot}', null, '${_bnEsc}')">+ Select</button>`;
   }
-  _out += `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}" style="${rowStyle}">
+  const _pre784 = !canClaim && !isTaken && !isMine && !slotIsPast && lockReason === 'Enter name + code above'; // 784
+  _out += `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}"${_pre784 ? ' data-pre784="1"' : ''} style="${rowStyle}">
       <div class="slot-time" style="${timeStyle}">${fmt12(slot)}</div>
       <div class="slot-name ${booking||isPending?'filled':''}">${nameCell}</div>
       <div>${actionCell}</div>
