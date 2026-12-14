@@ -103,7 +103,7 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .toggle-opt.active{background:var(--teal);border-color:var(--teal);color:white}
 
 /* ── Slot list ── */
-.slot-row{display:grid;grid-template-columns:minmax(5.6em,max-content) 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:white;margin-bottom:7px;transition:all .15s} /* 787: the time column in em, and never narrower than the time (was 90px — a large system font or a fallback mono font ran "10:15 AM" over the name) */
+.slot-row{display:grid;grid-template-columns:minmax(3.4em,max-content) 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:white;margin-bottom:7px;transition:all .15s} /* 787: the time column in em, and never narrower than the time (was 90px — a large system font or a fallback mono font ran "10:15 AM" over the name) */
 .slot-row.open:hover{border-color:var(--teal);box-shadow:0 2px 10px rgba(11,112,112,.1);transform:translateY(-1px)}
 .slot-row.mine{background:var(--teal-lt);border-color:var(--teal)}
 /* Build 770: a clean block for the chosen duration — the rows merge into one outlined card */
@@ -238,13 +238,13 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 
 @media(max-width:500px){
   .tab{padding:14px 12px 60px}
-  .slot-row{grid-template-columns:minmax(4.9em,max-content) 1fr auto} /* 787: was 78px */
+  .slot-row{grid-template-columns:minmax(3.1em,max-content) 1fr auto} /* 787: was 78px · 789: four digits */
   .summ-row{grid-template-columns:70px 44px 1fr}
   .summ-bn{display:none}
 
   /* My Shift tab mobile */
   .bn-slot-grid{grid-template-columns:repeat(auto-fill,minmax(68px,1fr)) !important}
-  .bn-confirm-row{grid-template-columns:minmax(4.5em,max-content) minmax(44px,auto) 1fr !important;gap:6px !important} /* 779: time · unit · name · 787: the time column in em (was 72px) */
+  .bn-confirm-row{grid-template-columns:minmax(3.1em,max-content) minmax(44px,auto) 1fr !important;gap:6px !important} /* 779: time · unit · name · 787: the time column in em (was 72px) */
   .bn-confirm-actions{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
   .bn-card-hd{flex-wrap:wrap !important;gap:6px !important}
   .bn-apply-all{font-size:.75rem !important;padding:7px 10px !important;white-space:normal !important;text-align:center}
@@ -283,7 +283,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
    Select button, the row spacing and the header line. The rest of the page keeps the 703 step. Scoped to #slotsList so My Shift's
    log rows (five buttons across) keep fitting. */
 @media (min-width:700px){
-  #slotsList .slot-row{grid-template-columns:minmax(7.8em,max-content) 1fr auto;gap:14px;padding:16px 18px;border-radius:12px;margin-bottom:10px} /* 787: was 132px */
+  #slotsList .slot-row{grid-template-columns:minmax(4.4em,max-content) 1fr auto;gap:14px;padding:16px 18px;border-radius:12px;margin-bottom:10px} /* 787: was 132px */
   #slotsList .slot-time{font-size:1.5rem}
   #slotsList .slot-name{font-size:1.25rem;line-height:1.35}
   #slotsList .slot-row .btn{font-size:1.05rem;padding:10px 18px}
@@ -2375,7 +2375,7 @@ async function saveRampCfg(btn){
     const _oa = cfg[sh].openAt;
     const _tooEarly = sh === 'Day' ? (_oa < '06:30') : (_oa >= '12:00' && _oa < '18:30');
     if(_tooEarly){
-      toast(`Open time must be after ${sh === 'Day' ? 'AM' : 'PM'} shift start at ${sh === 'Day' ? '06:30' : '18:30'}.`, true);
+      toast(`Open time must be after the ${sh} shift start at ${sh === 'Day' ? '0630' : '1830'}.`, true);
       if(btn){ btn.disabled = false; btn.textContent = 'Save limits'; }
       return;
     }
@@ -2774,7 +2774,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-14-788'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-14-789'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4049,12 +4049,13 @@ function fromMin(m){
   return String(Math.floor(mm/60)).padStart(2,'0') + String(mm%60).padStart(2,'0');
 }
 
+// Build 789 (Tomas, Dec 14 2:27 AM: "would switching everything to military time break the app" → "I like no colon, i think
+// things will line up more cleanly"): every time the app shows is charting-style 24-hour, "0355" / "2055" — the stored form
+// itself. The name stays (95 call sites); only the last step changes. Nothing read the 12-hour text back. The header clock,
+// the unit-status stamp, the Settings time pickers (hours 00–23, no AM/PM), two toasts and the Breaks-by-Hour axis follow.
 function fmt12(hhmm){
   // Normalize to 4 digits first — old data may be stored as 3 chars e.g. "215"
-  const s = String(hhmm).padStart(4,'0');
-  const h = parseInt(s.slice(0,2));
-  const m = s.slice(2,4);
-  return `${h%12||12}:${m} ${h<12?'AM':'PM'}`;
+  return String(hhmm).padStart(4,'0');
 }
 
 // Sort key: for Noc, slots before noon are "next day"
@@ -4837,11 +4838,9 @@ function _peekNextScheduledForUnit(unit, fromDate){
 
 function _fmtUnitDateTime(d){
   const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const hh = d.getHours();
+  const hh = String(d.getHours()).padStart(2,'0');
   const mm = String(d.getMinutes()).padStart(2,'0');
-  const h12 = ((hh + 11) % 12) + 1;
-  const ampm = hh < 12 ? 'AM' : 'PM';
-  return `${months[d.getMonth()]} ${d.getDate()}, ${h12}:${mm} ${ampm}`;
+  return `${months[d.getMonth()]} ${d.getDate()}, ${hh}${mm}`; // 789: 24-hour
 }
 
 function _closeUnitStatusModal(){
@@ -6582,7 +6581,7 @@ function validateExt(input){
 function updateClock(){
   const now=new Date();
   document.getElementById('navClock').textContent=
-    now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true});
+    `${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`; // 789: 24-hour, no colon
   _signupBoundaryTick688();
   _myShiftClockTick689();
   try { _nameCardGateTick771(); } catch(e){} // Build 771
@@ -12020,32 +12019,30 @@ function _aInferShift(){
 // keeps working. _tpSync pushes a programmatic .value write back into the selects.
 function _tpHtml(id, value, extraAttrs){
   const sel = 'width:auto;min-width:0;padding:8px 26px 8px 8px;border:1px solid var(--border);border-radius:8px;font-size:.9rem;background:var(--card);font-family:inherit'; // Build 534: the global select{width:100%} squeezed these until the text clipped
-  const hrs = Array.from({ length: 12 }, (_, i) => i + 1).map(h => `<option value="${h}">${h}</option>`).join('');
+  const hrs = Array.from({ length: 24 }, (_, i) => i).map(h => `<option value="${h}">${String(h).padStart(2, '0')}</option>`).join(''); // 789: 00–23
   const mins = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0')).map(m => `<option value="${m}">${m}</option>`).join('');
   return `<span class="tp" id="tp-${id}" style="display:inline-flex;align-items:center;gap:4px">`
     + `<select class="tp-h" onchange="_tpCompose('${id}')" style="${sel}"><option value=""></option>${hrs}</select>`
     + `<span style="color:var(--muted)">:</span>`
     + `<select class="tp-m" onchange="_tpCompose('${id}')" style="${sel}"><option value=""></option>${mins}</select>`
-    + `<select class="tp-ap" onchange="_tpCompose('${id}')" style="${sel}"><option value="AM">AM</option><option value="PM">PM</option></select>`
     + `<input type="hidden" id="${id}" value="${value || ''}" ${extraAttrs || ''}></span>`
     ;
 }
 function _tpCompose(id){
   const wrap = document.getElementById('tp-' + id), hid = document.getElementById(id); if(!wrap || !hid) return;
-  const h = wrap.querySelector('.tp-h').value, m = wrap.querySelector('.tp-m').value, ap = wrap.querySelector('.tp-ap').value;
-  if(!h || !m){ hid.value = ''; return; }
-  let hh = parseInt(h, 10) % 12; if(ap === 'PM') hh += 12;
+  const h = wrap.querySelector('.tp-h').value, m = wrap.querySelector('.tp-m').value;
+  if(h === '' || !m){ hid.value = ''; return; }
+  const hh = parseInt(h, 10); // 789: 24-hour hours
   hid.value = `${String(hh).padStart(2, '0')}:${m}`;
   hid.dataset.userSet = '1';
   hid.dispatchEvent(new Event('input', { bubbles: true }));
 }
 function _tpSync(id){
   const wrap = document.getElementById('tp-' + id), hid = document.getElementById(id); if(!wrap || !hid) return;
-  const v = hid.value; const H = wrap.querySelector('.tp-h'), M = wrap.querySelector('.tp-m'), AP = wrap.querySelector('.tp-ap');
+  const v = hid.value; const H = wrap.querySelector('.tp-h'), M = wrap.querySelector('.tp-m');
   if(!/^\d{2}:\d{2}$/.test(v)){ H.value = ''; M.value = ''; return; }
-  let hh = parseInt(v.slice(0, 2), 10); const mm = String(Math.round(parseInt(v.slice(3), 10) / 5) * 5 % 60).padStart(2, '0');
-  AP.value = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12; if(hh === 0) hh = 12;
-  H.value = String(hh); M.value = mm;
+  const hh = parseInt(v.slice(0, 2), 10); const mm = String(Math.round(parseInt(v.slice(3), 10) / 5) * 5 % 60).padStart(2, '0');
+  H.value = String(hh); M.value = mm; // 789: 24-hour
 }
 // Build 447: every manual clock steps in 5 minutes; typed odd minutes snap to the nearest 5.
 function _snap5(v){ if(!/^\d{2}:\d{2}$/.test(v)) return v; let m = parseInt(v.slice(0,2),10)*60 + parseInt(v.slice(3),10); m = Math.round(m / 5) * 5; m = ((m % 1440) + 1440) % 1440; return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`; }
@@ -15219,7 +15216,7 @@ async function saveAssign(){
         await spPost(LISTS.schedule, { Title:`${nurse}-${_split2.date}-${_split2.shift}`, BreakNurseName:nurse, ShiftDate:_split2.date, ShiftType:_split2.shift, Units:JSON.stringify(units), StartTime:_split2.startTime, Hours:String(_split2.hours) });
         try { await _savePartialWingHistory(nurse, _split2.shift, _split2.date, units); } catch(e){}
         try { await recalculateRotation(nurse, _split2.date, _split2.shift); } catch(e){ console.warn('split-half rotation failed:', e && e.message); }
-        toast(`Window crosses ${_split2.shift === 'Noc' ? '8:30 PM' : '8:30 AM'} — saved as two rows (${shift} + ${_split2.shift}) on the same units`);
+        toast(`Window crosses ${_split2.shift === 'Noc' ? '2030' : '0830'} — saved as two rows (${shift} + ${_split2.shift}) on the same units`);
       } catch(e){ toast(`Second half (${_split2.shift}) didn't save — ${(e && e.message) || e}`, true); }
     }
     try { await _savePartialWingHistory(nurse, shift, dt, units); }
@@ -20621,7 +20618,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         // pre-shift slot its rotation unit; the BN's own break, blocked slots and off-window rows leave the column empty.
         const _rowUnit779 = (isOwnBreak || isHardBlocked || _isOffWindow) ? '' : (b ? b.Unit : rotationUnit);
         const _ub779 = _rowUnit779 ? _unitBadge777(_rowUnit779) : '';
-        return `<div class="slot-row bn-confirm-row ${rowClass}"${_isNowSlot ? ' data-nowslot="1"' : ''} style="${_nowStyle}${_preShiftStyle}margin-bottom:6px;display:grid;grid-template-columns:minmax(5.6em,max-content) minmax(44px,auto) 1fr auto;gap:8px;align-items:center;padding:10px 12px;${extraStyle}">
+        return `<div class="slot-row bn-confirm-row ${rowClass}"${_isNowSlot ? ' data-nowslot="1"' : ''} style="${_nowStyle}${_preShiftStyle}margin-bottom:6px;display:grid;grid-template-columns:minmax(3.4em,max-content) minmax(44px,auto) 1fr auto;gap:8px;align-items:center;padding:10px 12px;${extraStyle}">
           <div class="slot-time">${fmt12(slot)}${_isNowSlot ? '<span style="display:block;width:max-content;margin-top:2px;background:#00897b;color:#fff;border-radius:99px;padding:0 6px;font-size:.62rem;font-weight:700;line-height:1.5">NOW</span>' : ''}</div><!-- 779: the pill sits under the time, so it never runs under the unit badge (it used to spill over the name) -->
           <div class="ubcol779">${_ub779}</div>
           <div>${_centerHtmlFinal}</div>
@@ -21805,7 +21802,7 @@ function _rptRenderHeat(H, rangeLabel){
   const max = Math.max(1, ...vals), total = vals.reduce((a, b) => a + b, 0);
   const W = 720, Hh = 230, L = 36, R = 12, Tp = 24, B = 34; const iw = W - L - R, ih = Hh - Tp - B; // 599: a little headroom for the point labels
   const x = i => L + (i * iw) / 23, y = v => Tp + ih - (v * ih) / max;
-  const h12 = h => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
+  const h12 = h => String(h % 24).padStart(2, '0'); // 789: 24-hour axis
   // y grid: 4 lines at round steps
   const step = max <= 4 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : max <= 50 ? 10 : max <= 100 ? 20 : max <= 250 ? 50 : 100;
   let grid = '';
@@ -21818,12 +21815,12 @@ function _rptRenderHeat(H, rangeLabel){
   // 599 (Tomas): every point carries its total (the peak in bold); the hour ticks are the odd hours, 7a 9a 11a … 5a
   const peakLbl = total ? vals.map((v, i) => `<text x="${x(i).toFixed(1)}" y="${(y(v) - 7).toFixed(1)}" text-anchor="middle" font-size="${i === peak ? 10 : 9}" font-weight="${i === peak ? 700 : 500}" fill="${i === peak ? 'var(--teal-dk)' : 'var(--text)'}" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${v}</text>`).join('') : ''; // a white halo keeps the figure legible where the line crosses it
   const ticks = hours.map((h, i) => (i % 2 === 0) ? `<text x="${x(i).toFixed(1)}" y="${Hh - B + 16}" text-anchor="middle" font-size="10" fill="var(--muted)">${h12(h)}</text>` : '').join('');
-  const svg = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" style="display:block;max-width:${W}px;font-family:inherit" role="img" aria-label="Taken breaks by hour, 7 AM to 7 AM">${night}${grid}<path d="${area}" fill="var(--teal)" opacity="0.10"/><path d="${path}" fill="none" stroke="var(--teal)" stroke-width="2.5" stroke-linejoin="round"/>${dots}${peakLbl}${ticks}<text x="${(x(12) + x(23)) / 2}" y="${Tp + 11}" text-anchor="middle" font-size="9.5" fill="#3b6cb7" opacity="0.7">night</text></svg>`;
+  const svg = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" style="display:block;max-width:${W}px;font-family:inherit" role="img" aria-label="Taken breaks by hour, 0700 to 0700">${night}${grid}<path d="${area}" fill="var(--teal)" opacity="0.10"/><path d="${path}" fill="none" stroke="var(--teal)" stroke-width="2.5" stroke-linejoin="round"/>${dots}${peakLbl}${ticks}<text x="${(x(12) + x(23)) / 2}" y="${Tp + 11}" text-anchor="middle" font-size="9.5" fill="#3b6cb7" opacity="0.7">night</text></svg>`;
   card.innerHTML = `<button type="button" id="rptHeatHead" onclick="_rptToggleHeat()" aria-expanded="${_rptHeatOpen ? 'true' : 'false'}" style="all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px">`
     + `<h3 style="margin:0">🕒 Breaks by Hour <span style="font-size:.75rem;color:var(--muted);font-weight:400">${total ? `${total} taken · peak ${h12(hours[peak])} (${vals[peak]})` : 'no taken breaks in range'}</span></h3>`
     + `<span id="rptHeatChev" style="color:var(--muted);font-size:.85rem">${_rptHeatOpen ? '▲' : '▼'}</span></button>`
     + `<div id="rptHeatBody" style="display:${_rptHeatOpen ? 'block' : 'none'};margin-top:8px">`
-    + `<div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">Taken breaks per hour of the day, 7 AM → 7 AM, both shifts — ${rangeLabel}.</div>${svg}</div>`;
+    + `<div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">Taken breaks per hour of the day, 0700 → 0700, both shifts — ${rangeLabel}.</div>${svg}</div>`;
   card.style.display = 'block';
 }
 
