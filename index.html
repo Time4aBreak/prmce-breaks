@@ -2774,7 +2774,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-14-789'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-14-790'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10208,6 +10208,7 @@ function toggleSlotHist690(){
   if(body) body.style.display = S.histOpen690 ? 'block' : 'none';
   if(head){ const t = head.querySelector('.slot-time'); if(t) t.textContent = S.histOpen690 ? '▾' : '▸'; }
   const list = document.getElementById('slotsList'); if(list) list.dataset.lastHtml = ''; // the next silent render re-stamps the arrow state
+  try { _paintDecor774(); } catch(e){} // 790: a run across the fold re-heads as the fold opens or closes
 }
 
 // Build 285: the current render pass's unambiguous coverer for S.unit.
@@ -10329,9 +10330,8 @@ function togglePending(slotTime, slotShift, bn, srcDt){
 // nurse (name + code in, 'mine' rows), every row keeps its time and its Manage and only the repeated name is blanked
 // (.run774-own). Single claims are untouched. Keyless rows (transfers, + Log) group like any other; nobody owns them.
 // Build 780: the merged edges are restated under #slotsList (see the CSS) so the card is one card from 700 px and in the history
-// fold too; and a run is grouped within its side of the fold — the past rows under "Review Shift History" are one block with
-// their own length, the rows still on screen another (at 2:37 a 2:15–2:55 run reads "2:15 Sushila" in history and "2:35
-// Sushila · 30 min" on the list; folded, the list no longer shows two nameless rows).
+// fold too. 780 also split a run at the fold; 790 undid that — a run is one block with its full length, and when its head is
+// folded away the first row on the list carries the name again ("Irina · 45 min · from 0515").
 // Build 776 (Tomas, Dec 13 12:35 AM, 6N's three runs: the first row "Call Christlyne Rivera …", the next two "Call your break
 // nurse …" — "The wording should be consistent with the first row … look for all references to 'you' and avoid"): a keyless
 // row outside the rotation has no stream name, so it now names the break nurse from the booking's CoveredBy stamp, then the
@@ -10359,16 +10359,24 @@ function _paintRuns774(){
     const a = items[i];
     if(!a.nurse || a.multi){ i++; continue; }
     let hi = i;
-    while(hi + 1 < items.length && items[hi + 1].nurse === a.nurse && !items[hi + 1].multi && items[hi + 1].hist === a.hist && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++; // 780: a run that straddles the fold is two blocks — the folded half would otherwise take the name and the pill with it, leaving blank rows on screen
+    while(hi + 1 < items.length && items[hi + 1].nurse === a.nurse && !items[hi + 1].multi && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++; // 790: one run across the fold (780 had split it)
     if(hi > i){
+      // Build 790 (Tomas, Dec 14 5:17 AM, Irina's 0515/0535/0555 with 0515 just folded into history: "Irina has 3 slots for 45 Min,
+      // at 0515 it split like this" — 780's split drew "0515 Irina" alone and "0535 Irina · 30 min"): a run is ONE block, whole,
+      // with its full length on its first row. When its first rows have gone into the history fold and the fold is closed, the
+      // first row still on the list carries the name as a continuation head — "Irina · 45 min · from 0515" — so the list never
+      // shows nameless rows; with the fold open the real head is on screen and the rows below it are plain rests.
       const own = items.slice(i, hi + 1).every(it => it.mine);
+      const mins = (hi - i + 1) * 15, foldClosed = !S.histOpen690;
+      let cont = -1; if(items[i].hist && foldClosed){ for(let p = i; p <= hi; p++){ if(!items[p].hist){ cont = p; break; } } }
       for(let p = i; p <= hi; p++){
         const r = items[p].r; r.classList.add('run774');
-        if(p === i) r.classList.add('run774-first'); else r.classList.add(own ? 'run774-own' : 'run774-rest');
+        if(p === i || p === cont) r.classList.add('run774-first'); else r.classList.add(own ? 'run774-own' : 'run774-rest');
         if(p === hi) r.classList.add('run774-last');
       }
-      const nameCell = items[i].r.querySelector('.slot-name');
-      if(nameCell) nameCell.insertAdjacentHTML('beforeend', `<span class="runpill774">${(hi - i + 1) * 15} min</span>`);
+      const head = items[i].r.querySelector('.slot-name');
+      if(head) head.insertAdjacentHTML('beforeend', `<span class="runpill774">${mins} min</span>`);
+      if(cont > i){ const nc = items[cont].r.querySelector('.slot-name'); if(nc) nc.insertAdjacentHTML('beforeend', `<span class="runpill774">${mins} min · from ${fmt12(items[i].t)}</span>`); }
     }
     i = hi + 1;
   }
