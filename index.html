@@ -103,7 +103,7 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .toggle-opt.active{background:var(--teal);border-color:var(--teal);color:white}
 
 /* ── Slot list ── */
-.slot-row{display:grid;grid-template-columns:90px 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:white;margin-bottom:7px;transition:all .15s}
+.slot-row{display:grid;grid-template-columns:minmax(5.6em,max-content) 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:white;margin-bottom:7px;transition:all .15s} /* 787: the time column in em, and never narrower than the time (was 90px — a large system font or a fallback mono font ran "10:15 AM" over the name) */
 .slot-row.open:hover{border-color:var(--teal);box-shadow:0 2px 10px rgba(11,112,112,.1);transform:translateY(-1px)}
 .slot-row.mine{background:var(--teal-lt);border-color:var(--teal)}
 /* Build 770: a clean block for the chosen duration — the rows merge into one outlined card */
@@ -238,13 +238,13 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 
 @media(max-width:500px){
   .tab{padding:14px 12px 60px}
-  .slot-row{grid-template-columns:78px 1fr auto}
+  .slot-row{grid-template-columns:minmax(4.9em,max-content) 1fr auto} /* 787: was 78px */
   .summ-row{grid-template-columns:70px 44px 1fr}
   .summ-bn{display:none}
 
   /* My Shift tab mobile */
   .bn-slot-grid{grid-template-columns:repeat(auto-fill,minmax(68px,1fr)) !important}
-  .bn-confirm-row{grid-template-columns:72px minmax(44px,auto) 1fr !important;gap:6px !important} /* 779: time · unit · name */
+  .bn-confirm-row{grid-template-columns:minmax(4.5em,max-content) minmax(44px,auto) 1fr !important;gap:6px !important} /* 779: time · unit · name · 787: the time column in em (was 72px) */
   .bn-confirm-actions{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
   .bn-card-hd{flex-wrap:wrap !important;gap:6px !important}
   .bn-apply-all{font-size:.75rem !important;padding:7px 10px !important;white-space:normal !important;text-align:center}
@@ -283,7 +283,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
    Select button, the row spacing and the header line. The rest of the page keeps the 703 step. Scoped to #slotsList so My Shift's
    log rows (five buttons across) keep fitting. */
 @media (min-width:700px){
-  #slotsList .slot-row{grid-template-columns:132px 1fr auto;gap:14px;padding:16px 18px;border-radius:12px;margin-bottom:10px}
+  #slotsList .slot-row{grid-template-columns:minmax(7.8em,max-content) 1fr auto;gap:14px;padding:16px 18px;border-radius:12px;margin-bottom:10px} /* 787: was 132px */
   #slotsList .slot-time{font-size:1.5rem}
   #slotsList .slot-name{font-size:1.25rem;line-height:1.35}
   #slotsList .slot-row .btn{font-size:1.05rem;padding:10px 18px}
@@ -2774,7 +2774,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-14-784'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-14-787'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -20360,7 +20360,18 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
       const _sum = (() => { let c = 0, credit = 0, mins = 0; const seen = new Set();
         staffBookings.forEach(b => { if(!isConfirmed(b) || String(b.IsCancelled) === '1') return; c++; const ri = _runInfo[String(b.Id)]; if(ri && ri.gaps){ mins += 20; if(ri.i === 0 && !seen.has(ri.firstId)){ seen.add(ri.firstId); credit += gapsGivenCredit(ri.n); } } else mins += 15; });
         return c ? `<div style="font-size:.78rem;color:var(--muted);margin:0 0 8px"><strong>${c}</strong> break${c === 1 ? '' : 's'} confirmed${credit ? ` · <strong>+${credit}</strong> credited for gaps · counts as <strong>${c + credit}</strong>` : ''} · <strong>${mins}</strong> min</div>` : ''; })();
-      return _sum + allSlots.map(slot => {
+      // Build 785 (Tomas, Dec 13 8:14 AM, Deepi's Day log opening on "8:15 AM — Clock-out buffer —": "the slots prior to the first
+      // slot setting do not need to show" → Dec 14 12:28 AM: "the 0815 slot was marked as first slot but blocked"): a blocked slot
+      // at either end of the window is dead on the log — nothing can be claimed, logged or taken there, and + My Break is only for
+      // the shift-change slots — so the rows start at the first live slot and end at the last (a leading 8:15 with the Day window
+      // at 8:15, the trailing 20:15 / 8:15 clock-out buffers otherwise). The window itself, the dealer, Sign Up and the start-time
+      // select still work from the full list; a blocked end slot that somehow holds a row stays.
+      const _rowSlots785 = (() => {
+        const dead = sl => hardBlockedSet.has(sl) && !['0635','0655','1835','1855'].includes(sl) && !bookingBySlot[sl] && !ownBreakSlots.has(sl);
+        let a = 0, z = allSlots.length; while(a < z && dead(allSlots[a])) a++; while(z > a && dead(allSlots[z - 1])) z--;
+        return allSlots.slice(a, z);
+      })();
+      return _sum + _rowSlots785.map(slot => {
         const b = bookingBySlot[slot];
         const isOwnBreak = ownBreakSlots.has(slot);
         const isHardBlocked = hardBlockedSet.has(slot);
@@ -20610,7 +20621,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         // pre-shift slot its rotation unit; the BN's own break, blocked slots and off-window rows leave the column empty.
         const _rowUnit779 = (isOwnBreak || isHardBlocked || _isOffWindow) ? '' : (b ? b.Unit : rotationUnit);
         const _ub779 = _rowUnit779 ? _unitBadge777(_rowUnit779) : '';
-        return `<div class="slot-row bn-confirm-row ${rowClass}"${_isNowSlot ? ' data-nowslot="1"' : ''} style="${_nowStyle}${_preShiftStyle}margin-bottom:6px;display:grid;grid-template-columns:90px minmax(44px,auto) 1fr auto;gap:8px;align-items:center;padding:10px 12px;${extraStyle}">
+        return `<div class="slot-row bn-confirm-row ${rowClass}"${_isNowSlot ? ' data-nowslot="1"' : ''} style="${_nowStyle}${_preShiftStyle}margin-bottom:6px;display:grid;grid-template-columns:minmax(5.6em,max-content) minmax(44px,auto) 1fr auto;gap:8px;align-items:center;padding:10px 12px;${extraStyle}">
           <div class="slot-time">${fmt12(slot)}${_isNowSlot ? '<span style="display:block;width:max-content;margin-top:2px;background:#00897b;color:#fff;border-radius:99px;padding:0 6px;font-size:.62rem;font-weight:700;line-height:1.5">NOW</span>' : ''}</div><!-- 779: the pill sits under the time, so it never runs under the unit badge (it used to spill over the name) -->
           <div class="ubcol779">${_ub779}</div>
           <div>${_centerHtmlFinal}</div>
@@ -23307,10 +23318,15 @@ async function wgReview(){
   window._wgDeleteIds = []; window._wgDeleteRows = []; let _staleNote = '';
   const _box = h => `<div style="margin:8px 0 4px;padding:8px 12px;border:1px solid #e6a23c;background:#fff8e6;border-radius:8px;font-size:.82rem">${h}</div>`;
   const _nm = r => `${firstName(r.name)} ${_fmtDayShort(r.date)} ${r.shift}`;
+  // Build 786 (Tomas, Dec 14 1:44 AM, the week of 12/6–12/12 cleared cell by cell, Review: "Nothing to review", "i qeued removal of all
+  // the shifts but can not save all" → "i wanted to enter the past two weeks to follow what the manager has scheduled so I can run
+  // reports to assess fairness"): 492's list of rows to remove was "today forward", so a cleared PAST cell was dropped on the floor —
+  // the cell stayed dashed and the row stayed on the sheet. A cleared cell on any date is a removal now; the breaks guard below
+  // still holds a row whose breaks are still ahead (none are, in the past), so a past shift goes whether or not it gave breaks —
+  // its bookings keep their break-nurse stamp, and the Reports count those from the bookings. Save All already wrote past dates.
   try {
-    const t = today();
     const wantKeys = new Set(entries.map(e => `${e.name}|${e.date}|${e.shift}`));
-    const stale = _wgBaseRows.filter(r => r.date >= t && !wantKeys.has(`${r.name}|${r.date}|${r.shift}`));
+    const stale = _wgBaseRows.filter(r => !wantKeys.has(`${r.name}|${r.date}|${r.shift}`)); // 786: any date (was r.date >= today())
     let held = [];
     if(stale.length){
       const ds = stale.map(r => r.date).sort();
