@@ -2774,7 +2774,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-14-790'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-14-791'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10463,10 +10463,16 @@ function _paintBlocks770(){
     b.forEach(t => _blocks770.set(t, b));
     for(let p = lo; p < lo + k; p++){ const r = items[p].r; r.classList.add('blk770'); if(p === lo) r.classList.add('blk770-first'); if(p === lo + k - 1) r.classList.add('blk770-last'); }
   };
+  // Build 791 (Tomas, Dec 14 9:04 AM, a six-slot stretch with only its two end pairs outlined: "I feel like if 30 is selected as
+  // the duration it should show all clean 30 groups that don't leave stranded slots"): every clean block, not just the two ends.
+  // A block at offset o of a stretch is clean when the pieces it leaves on each side (o before, L−k−o after) are each nothing or
+  // at least two slots — a lone slot is a strand. Clean blocks can overlap (a seven-stretch: offsets 2 and 3), and an outline
+  // can't, so they are taken left to right, each starting at or after the end of the last: 1015–1155 at 30 → 1015, 1055, 1135.
   stretches.forEach(st => {
-    if(st.L >= k && okRem(st.L - k)){
-      mark(st.lo);                              // the block at the start of the stretch
-      if(st.L >= 2 * k) mark(st.hi - k + 1);    // and the one at its end, when the two do not overlap
+    let next = st.lo;
+    for(let o = 0; o + k <= st.L; o++){
+      if(st.lo + o < next) continue;
+      if(okRem(o) && okRem(st.L - k - o)){ mark(st.lo + o); next = st.lo + o + k; }
     }
   });
 }
