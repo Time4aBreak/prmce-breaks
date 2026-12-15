@@ -2782,7 +2782,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-15-800'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-15-802'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4576,6 +4576,17 @@ async function _3CTick(){
       // which sorts chronologically.
       const isOlder = remoteVer && typeof remoteVer === 'string' && APP_VERSION < remoteVer;
       banner.style.display = isOlder ? 'flex' : 'none';
+      // Build 802 (Tomas, Dec 15 12:02 PM, after the Fold's stale installed page: "why didn't the fold get any pushed updates
+      // banner" — nobody had pushed 799–801, and a frozen page polls nothing): (1) A NEW BUILD PUSHES ITSELF — a device that
+      // loads a build newer than the server's writes its version once, after one fresh read, so a deploy propagates the moment
+      // the first device opens it (Push update stays as the manual re-nudge). (2) A device that is older AND quiet — nothing
+      // staged, no admin work open, no touch for 3 minutes — reloads on its own, at most once per 20 minutes (the 10-minute
+      // GitHub Pages cache could otherwise loop it); the banner still shows at once for a device mid-use.
+      if(remoteVer && typeof remoteVer === 'string' && APP_VERSION > remoteVer && !_selfPush802){
+        _selfPush802 = true;
+        (async () => { try { await syncedLS.refresh('appVersion'); const now = syncedLS.get('appVersion'); if(now && typeof now === 'string' && APP_VERSION > now){ await syncedLS.set('appVersion', APP_VERSION); if(typeof showAppVersionLine === 'function') showAppVersionLine(); } } catch(e){} })();
+      }
+      if(isOlder && _quiet802() && Date.now() - _lastTouch802 > 3 * 60000 && _autoReloadOk802()){ _autoReloadMark802(); location.reload(); return; }
     }
     // Keep the admin's "App Version" status line current so they can see
     // mismatches resolve as devices update. Cheap DOM update — no-op if
@@ -16321,6 +16332,41 @@ function showAlert(msg){
   });
 }
 
+// Build 801 (Tomas, Dec 15 11:42 AM, the Fold: "the breakers portal button … doesn't do anything" while the laptop on the same
+// build opened it): the app had no catcher for uncaught errors, so on a phone with no console a throw looks like a dead button.
+// Every uncaught error and unhandled rejection now shows as one toast per distinct message, with the line it came from, on every
+// device — the instrument, kept.
+const _errSeen801 = new Set();
+function _reportErr801(msg, where){
+  try {
+    const key = String(msg).slice(0, 160); if(_errSeen801.has(key)) return; _errSeen801.add(key);
+    const t = document.getElementById('toast'); if(!t) return;
+    toast(`App error: ${key}${where ? ` (${where})` : ''}`, true, 14000);
+  } catch(e){}
+}
+window.addEventListener('error', e => { const m = (e && e.message) || (e && e.error && e.error.message) || 'unknown error'; _reportErr801(m, e && e.lineno ? `line ${e.lineno}` : ''); });
+window.addEventListener('unhandledrejection', e => { const r = e && e.reason; const m = (r && (r.message || r.toString && r.toString())) || 'unhandled rejection'; const ln = r && r.stack && (r.stack.match(/:(\d+):\d+\)?/) || [])[1]; _reportErr801(m, ln ? `line ${ln}` : ''); });
+// Build 802: the self-updating rules' helpers (see _3CTick's banner block and the visibilitychange listener below).
+let _selfPush802 = false, _lastTouch802 = Date.now(), _hiddenAt802 = 0;
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { _lastTouch802 = Date.now(); }, { passive: true, capture: true }));
+function _quiet802(){ // nothing on this device would be lost by a reload
+  try {
+    if(S.submitting) return false;
+    if(S.pendingClaims.size || S.pendingCancels.size || S.pendingTransfers.size) return false;
+    if(typeof _prodLogStaged !== 'undefined' && _prodLogStaged.size > 0) return false;
+    const busy = document.getElementById('busyOverlay'); if(busy && busy.style.display !== 'none' && busy.offsetParent !== null) return false;
+    if(PORTAL.unlocked){ const sub = document.querySelector('.subtab.active'); if(!sub || !['subtab-bn', 'subtab-summary'].includes(sub.id)) return false; } // admin / schedule / reports may hold unsaved work
+    return true;
+  } catch(e){ return false; }
+}
+function _autoReloadOk802(){ try { return Date.now() - (Number(localStorage.getItem('autoReloadAt802')) || 0) > 20 * 60000; } catch(e){ return true; } }
+function _autoReloadMark802(){ try { localStorage.setItem('autoReloadAt802', String(Date.now())); } catch(e){} }
+// (3) Back from the background after more than two hours — the frozen installed-app case — a quiet page reloads itself.
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden){ _hiddenAt802 = Date.now(); return; }
+  const away = _hiddenAt802 ? Date.now() - _hiddenAt802 : 0; _hiddenAt802 = 0;
+  if(away > 2 * 3600000 && _quiet802()) location.reload();
+});
 function toast(msg,err=false,ms=8000){ // Build 713: an optional hold for a toast that carries a full sentence
   const t=document.getElementById('toast');
   t.textContent=(err?'⚠ ':'')+msg; t.className='toast'+(err?' err':'');
