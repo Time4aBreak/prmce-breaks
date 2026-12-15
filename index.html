@@ -2775,7 +2775,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-15-796'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-15-797'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7356,21 +7356,24 @@ function renderShiftPill(){
     if(!btn) return;
     const active = sh === S.shift;
     const label = sh;
-    const iconColor = active ? 'white' : null;
     // Rebuild button content with icon
     const iconSize = 15;
-    let icon = sh==='Day' ? sunSVG(iconSize) : sh==='Other' ? otherSVG(iconSize) : moonSVG(iconSize);
-    // Tint active icon white using filter
-    if(active) icon = icon.replace(/fill="#[^"]+"/g, 'fill="white"').replace(/stroke="#[^"]+"/g, 'stroke="white"');
+    const icon = sh==='Day' ? sunSVG(iconSize) : sh==='Other' ? otherSVG(iconSize) : moonSVG(iconSize); // 797: the icon keeps its own colours on the tinted button
     btn.innerHTML = icon + ' ' + label;
+    // Build 797 (Tomas, Dec 15 7:32 AM: "could we get the Noc and Day shift selectors to match the color of the unit chips when
+    // covered"): the selected shift takes the covered-unit language of 377/429 — the shift's light fill, its accent as border and
+    // text, bold — Day amber, Noc blue (was a solid dark teal), Other its purple. Unselected buttons are unchanged.
     if(active){
-      btn.style.background = sh==='Day' ? 'var(--day)' : sh==='Noc' ? 'var(--teal-dk)' : '#5b4fcf';
-      btn.style.color = 'white';
-      btn.style.borderColor = 'transparent';
+      const [lt, ac] = sh==='Day' ? ['#fef3e2', '#d97706'] : sh==='Noc' ? ['#eaf0fb', '#3b6cb7'] : ['#efedfb', '#5b4fcf'];
+      btn.style.background = lt;
+      btn.style.color = ac;
+      btn.style.border = `1.5px solid ${ac}`;
+      btn.style.fontWeight = '800';
     } else {
       btn.style.background = 'transparent';
       btn.style.color = 'var(--text)';
-      btn.style.borderColor = '';
+      btn.style.border = '';
+      btn.style.fontWeight = '600';
     }
   });
 }
