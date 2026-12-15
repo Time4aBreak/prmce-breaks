@@ -106,18 +106,10 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .slot-row{display:grid;grid-template-columns:minmax(3.4em,max-content) 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:white;margin-bottom:7px;transition:all .15s} /* 787: the time column in em, and never narrower than the time (was 90px — a large system font or a fallback mono font ran "10:15 AM" over the name) */
 .slot-row.open:hover{border-color:var(--teal);box-shadow:0 2px 10px rgba(11,112,112,.1);transform:translateY(-1px)}
 .slot-row.mine{background:var(--teal-lt);border-color:var(--teal)}
-/* Build 770: a clean block for the chosen duration — the rows merge into one outlined card */
-.slot-row.blk770{border-color:var(--teal)}
-.slot-row.blk770:not(.blk770-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
-.slot-row.blk770:not(.blk770-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
-/* 774 (Tomas: "more prominent"): one full-width row, three equal chips the size of the Select buttons */
-.dur-lbl{font-size:.8rem;font-weight:700;letter-spacing:.02em;color:var(--muted)}
-.dur-chip{flex:1 1 0;text-align:center;padding:9px 0;border:2px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-weight:700;font-size:1rem;font-family:inherit;cursor:pointer;line-height:1.2}
-.dur-chip::after{content:' min';font-size:.78rem;font-weight:500;opacity:.8}
-.dur-chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
-.dur-chip.off{opacity:.38;cursor:default} /* 772: no clean block for it, or not enough claims left */
-#slotsList .slot-row.dim793{opacity:.45} /* 793: a chip is lit — only its outlined runs take a tap; every other open row is dimmed */
-#slotsList .slot-row.dim793 .btn{pointer-events:none}
+/* Build 795: pick a time, pick a length — the lengths that fit from an open row sit on the row where + Select was */
+.lens795{display:flex;gap:6px;justify-content:flex-end}
+.btn.lens795{min-width:58px;padding:7px 8px}
+.lens795-u{font-size:.72em;font-weight:500;opacity:.85;margin-left:3px}
 /* 774: a submitted run (same nurse, consecutive slots) reads as one break — merged card, the name once on the first row with its
    length, the other rows keep their height but show nothing; the owner (name + code in) sees every row's time and Manage */
 .slot-row.run774{border-color:var(--teal)}
@@ -128,10 +120,10 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 /* Build 780 (Tomas, Dec 13 3:25 AM, the tablet at 2:37 AM: a past run drawn as a card and two empty cards — "Is it possible to
    group the same block slots into one block that's the same size as its slots?"): the merged edges above never won from 700 px —
    704's `#slotsList .slot-row` (an id) re-rounds and re-spaces every row — and `.taken.past` put the grey edge back between
-   history rows. The same edges, restated under #slotsList so they win at every width: a run or a 770 block is one card. */
+   history rows. The same edges, restated under #slotsList so they win at every width: a run is one card (795: a staged run too). */
 #slotsList .slot-row.run774{border-color:var(--teal)}
-#slotsList .slot-row.run774:not(.run774-last),#slotsList .slot-row.blk770:not(.blk770-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
-#slotsList .slot-row.run774:not(.run774-first),#slotsList .slot-row.blk770:not(.blk770-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
+#slotsList .slot-row.run774:not(.run774-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
+#slotsList .slot-row.run774:not(.run774-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 .ubadge777{display:inline-block;padding:0 7px;border:1.5px solid transparent;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;vertical-align:middle;white-space:nowrap;min-width:40px;text-align:center;box-sizing:border-box} /* 777 · 779: its own column on the log, so no side margin and one footprint · 783: every badge carries the border box, so an outlined boarder badge is the same size as a filled one */
 .runpill774{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;vertical-align:middle;letter-spacing:.02em;white-space:nowrap}
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
@@ -376,12 +368,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
       ⚠ Vocera name and 3 character code are both required.
     </div>
     <div id="nameWindowHint" style="display:none;font-size:.8rem;color:var(--day);font-weight:500;margin-top:6px"></div>
-    <div id="durRow770" style="display:none;align-items:center;gap:8px;margin-top:10px"><!-- Build 770: Break 15 · 30 · 45 · 774: its own full-width row, "min" on the chips -->
-      <span class="dur-lbl">Break</span>
-      <!-- 794: no 15 chip — a single slot is a tap with no chip lit -->
-      <button type="button" class="dur-chip" data-k="2" onclick="setDur770(2)" aria-label="30 minutes, two slots in a row">30</button><!-- 793: none lit by default -->
-      <button type="button" class="dur-chip" data-k="3" onclick="setDur770(3)" aria-label="45 minutes, three slots in a row">45</button>
-    </div>
+    <!-- 795: the Break 15 · 30 · 45 chip row (770–794) is gone — the lengths sit on each open slot row -->
     <div style="display:flex;align-items:center;justify-content:flex-end;margin-top:6px">
       <button class="btn btn-ghost btn-sm" style="font-size:.72rem;white-space:nowrap;margin-left:8px" onclick="clearNameExt()">✕ Clear</button>
     </div>
@@ -2788,7 +2775,7 @@ const DEV_MODE = true; // Build 660 (Tomas, Nov 24 11:55 AM: "disable the passwo
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-15-794'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-15-795'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10074,7 +10061,6 @@ async function silentRefreshSlots(){
           if(_onSignUp) refreshStaffUnitGridIfChanged();
           _markFetched642(_keys642, _stRevNow);
           if((_ch || []).includes('slotConfig') || (_watch642.length && (_ch || []).some(k => _watch642.includes(k)))) loadSlots(true);
-          else if((_ch || []).includes('gapNudge')) _paintBlocks770(); // Build 773: the switch now paints the chips and outlines — repaint, no fetch
         }).catch(()=>{});
         if(_watch642.length) await _p642;
       }
@@ -10271,27 +10257,7 @@ function togglePending(slotTime, slotShift, bn, srcDt){
   }
   bn = bn || _slotRowBN; // Build 285: default attribution = the pass's unambiguous coverer (explicit bn overrides; unstage taps rebuild the same key unless coverage changed mid-staging, which re-renders anyway)
   const key = _claimKey(slotTime, slotShift, bn, srcDt); // Build 290: srcDt only from Other rows
-  if(!_blockTap770 && S.shift !== 'Other' && !S.pendingClaims.has(key) && _blocks770.has(slotTime)){ // Build 770: one tap stages the whole outlined block
-    const b = _blocks770.get(slotTime);
-    const keys = b.map(t => _claimKey(t, slotShift, bn, srcDt)); // 793: the run is remembered so it comes off as one
-    _blockTap770 = true;
-    try { for(const t of b){ if(!S.pendingClaims.has(_claimKey(t, slotShift, bn, srcDt))) togglePending(t, slotShift, bn, srcDt); } }
-    finally { _blockTap770 = false; }
-    keys.forEach(k => { if(S.pendingClaims.has(k)) _groups793.set(k, keys); });
-    _paintBlocks770(true); // 793: quiet — a chip that dies on the nurse's own pick just goes off
-    return;
-  }
-  if(!_blockTap770 && S.shift !== 'Other' && _dur770){ // 793: a chip is lit
-    if(S.pendingClaims.has(key) && _groups793.has(key)){ // a tap on a staged run takes the whole run off
-      const g = _groups793.get(key);
-      _blockTap770 = true;
-      try { g.forEach(k => { _groups793.delete(k); if(S.pendingClaims.has(k)){ S.pendingClaims.delete(k); _updateSlotRow(_parseClaimKey(k).time); } }); }
-      finally { _blockTap770 = false; }
-      updateSubmitBar(); _paintBlocks770();
-      return;
-    }
-    if(!S.pendingClaims.has(key)) return; // an open row outside an outlined run is dimmed — a stale tap on one does nothing
-  }
+  // 795: a run is staged by stageRun795 (one togglePending per slot) and taken off by undoRun795; this toggles ONE slot
   if(S.pendingClaims.has(key)){
     S.pendingClaims.delete(key);
   } else {
@@ -10338,7 +10304,7 @@ function togglePending(slotTime, slotShift, bn, srcDt){
   }
 }
 
-// ── Build 770 (Tomas, Dec 12 3:47–4:08 AM: "How can we influence staff to select slots that could make a clean run with no
+// ── Build 770 (SUPERSEDED by 795 — the chips, outlines and block taps are gone; kept for the record) (Tomas, Dec 12 3:47–4:08 AM: "How can we influence staff to select slots that could make a clean run with no
 // gaps" → "enter a desired duration and that determines the cleanest color blocks" → default 30, labels in minutes, the
 // outline, one tap). Break 15 · 30 · 45 chips sit beside ✕ Clear once name + code are in (standard Day/Noc views; the Other
 // view has none). A chip picks k = 1 / 2 / 3 slots in a row; only chips within the nurse's remaining allowance are offered,
@@ -10372,13 +10338,15 @@ function _paintRuns774(){
   const rows = [...list.querySelectorAll('.slot-row[data-slot]')];
   rows.forEach(r => { r.classList.remove('run774', 'run774-first', 'run774-last', 'run774-rest', 'run774-own'); r.querySelectorAll('.runpill774').forEach(p => p.remove()); });
   const c = _slotRenderCache; if(!c || !c.bMap || S.shift === 'Other' || c.shift !== S.shift) return;
+  const pend795 = new Set([...S.pendingClaims].map(k => _parseClaimKey(k)).filter(p => p.shift === S.shift).map(p => p.time)); // 795: staged rows group too
   const seen = new Map(), items = [];
   rows.forEach(r => {
     const t = r.dataset.slot;
     if(seen.has(t)){ seen.get(t).multi = true; return; }
     const b = c.bMap[t];
-    const nurse = (b && isStaffBooking(b)) ? String(b.NurseName || '') : ''; // a staged (not yet submitted) row has no booking in bMap, so it never groups
-    const it = { t, r, nurse, m: sortKey(t, S.shift), multi: false, mine: r.classList.contains('mine'), hist: !!r.closest('#slotHistBody690') }; // 780: which side of the fold
+    const booked = !!(b && isStaffBooking(b)), staged = !booked && pend795.has(t);
+    const nurse = booked ? String(b.NurseName || '') : (staged ? '\u0000staged' : ''); // 795: a staged run groups under a sentinel of its own (before 795 a staged row never grouped)
+    const it = { t, r, nurse, staged, m: sortKey(t, S.shift), multi: false, mine: r.classList.contains('mine'), hist: !!r.closest('#slotHistBody690') }; // 780: which side of the fold
     seen.set(t, it); items.push(it);
   });
   let i = 0;
@@ -10393,7 +10361,7 @@ function _paintRuns774(){
       // with its full length on its first row. When its first rows have gone into the history fold and the fold is closed, the
       // first row still on the list carries the name as a continuation head — "Irina · 45 min · from 0515" — so the list never
       // shows nameless rows; with the fold open the real head is on screen and the rows below it are plain rests.
-      const own = items.slice(i, hi + 1).every(it => it.mine);
+      const own = !a.staged && items.slice(i, hi + 1).every(it => it.mine); // 795: a staged run is one card — its rests show nothing
       const mins = (hi - i + 1) * 15, foldClosed = !S.histOpen690;
       let cont = -1; if(items[i].hist && foldClosed){ for(let p = i; p <= hi; p++){ if(!items[p].hist){ cont = p; break; } } }
       for(let p = i; p <= hi; p++){
@@ -10404,131 +10372,92 @@ function _paintRuns774(){
       const head = items[i].r.querySelector('.slot-name');
       if(head) head.insertAdjacentHTML('beforeend', `<span class="runpill774">${mins} min</span>`);
       if(cont > i){ const nc = items[cont].r.querySelector('.slot-name'); if(nc) nc.insertAdjacentHTML('beforeend', `<span class="runpill774">${mins} min · from ${fmt12(items[i].t)}</span>`); }
+      if(a.staged){ // 795: the staged card — the rows' own teal ring gives way to the merged edges, the rests lose their Undo, the head's Undo takes the run off
+        for(let p = i; p <= hi; p++){ const r = items[p].r; r.style.borderColor = ''; r.style.boxShadow = ''; if(p > i && r.lastElementChild) r.lastElementChild.innerHTML = ''; }
+        const hb = items[i].r.querySelector('button'); if(hb) hb.setAttribute('onclick', `undoRun795('${items[i].t}')`);
+      }
     }
     i = hi + 1;
   }
 }
-function _paintDecor774(){ _paintRuns774(); _paintBlocks770(); }
+function _paintDecor774(){ _paintRuns774(); _paintLens795(); }
 
-// ── Build 793 (Tomas, Dec 15 2:30–3:31 AM, a 45 chip plus a stray 0535 then 0515 → four green: "Rethink this to be the most
-// intuitive and easy to understand method" → "Let's try it"): two modes, nothing else. No chip lit (the default): the plain list,
-// one slot at a time. A chip lit: runs only — the clean runs of that length are outlined (791 tiling), every other open row is
-// dimmed and takes no tap, a tap on a run stages the whole run and a tap on a staged run takes the whole run off; the other
-// runs stay offered while the allowance has room (two 30s). Tapping the lit chip turns it off (the green slots stay). The chip
-// never hops to another size: when the lit length stops fitting (the clock, another device, the allowance after the nurse's
-// own pick) it goes off and the list is plain again — a toast says so unless the nurse's own pick caused it. Back to none when
-// the name box empties (784's reset) and after a Submit. The 748 nudge at Submit stays the backstop for one-at-a-time picks.
-// ── Build 794 (Tomas, Dec 15 3:49 AM on live 793, 15 lit over 0435–0555 with 0455 and 0535 faded: "why is 0455 and 0535
-// unselectable here as a 15" — the strand rule on a run of one, consistent but opaque → "drop"): the 15 chip is gone. The row
-// reads Break · 30 · 45; a single slot is a tap with no chip lit. The painter still handles k = 1 (nothing offers it).
-let _dur770 = 0; // 0 = no chip lit (793); 2 / 3 = slots per run (794: no 15 chip)
-const _blocks770 = new Map(); // slot → the block's slots (this view, this paint)
-const _groups793 = new Map(); // claim key → the claim keys of the run it was staged with (a run comes off as one while a chip is lit)
-let _blockTap770 = false;
-function _durIdentityOk770(){
-  const n = (document.getElementById('nurseName') || {}).value || '', e = (document.getElementById('nurseExt') || {}).value || '';
-  return !!n.trim() && lockOk(e.trim());
-}
-function _durRemain770(){
+// ── Build 795 (Tomas, Dec 15 4:27–5:40 AM on live 794: "this function is critical. It basically needs to be a no brainer, highly
+// intuitive. I'm open to a complete rethink of the entire slot selections" → mocks of inline / expand × solid-hollow → "I'm
+// concerned the staff doesn't really care about a clean run and the colors don't mean much" → "Let's try it like that"):
+// PICK A TIME, PICK A LENGTH. The chips (770–794), the outlines, the dimming, the modes and the strand colors are all gone.
+// Every open row carries the lengths that fit from that time — 15 · 30 · 45 — as buttons where + Select was: a length is
+// offered when that many consecutive rows from here are open (20 min apart, single-stream) and the allowance has room (the
+// 15 is always offered; a tap past the allowance meets the existing toast). One tap stages the run; consecutive staged rows
+// draw as ONE card (774's run card, staged flavour) with one Undo that takes the whole run off. Before the name is in, the
+// rows still show their lengths (784's data-pre784 rows) and a tap asks for name + code. The only steering left is 748's
+// nudge at Submit, in words — the per-shift Gap nudge setting (751/773) now gates that alone. The Other view is untouched
+// (its own single + Select). A DOM post-pass like 774: repainted after every render and every row repaint (_paintDecor774).
+let _lensBusy795 = false; // a run being staged or undone — the per-row repaints inside it skip the lens; one paint at the end
+function _remain795(){ // claims left on this shift: the render's allowance less this session's staged picks
   const c = _slotRenderCache; if(!c || S.shift === 'Other' || c.shift !== S.shift || !Number.isFinite(c.remainBase770)) return 0;
   const pend = [...S.pendingClaims].filter(k => _parseClaimKey(k).shift === S.shift).length;
   return Math.max(0, c.remainBase770 - pend);
 }
-function setDur770(k){
-  k = Math.max(1, Math.min(3, Number(k) || 1));
-  if(k === _dur770){ _dur770 = 0; _paintBlocks770(); return; } // 793: the lit chip tapped again → off, one slot at a time
-  if(_live770 && !_live770[k]) return;
-  _dur770 = k; _paintBlocks770();
-}
-// Build 772 (Tomas, Dec 12 3:42 PM, a 45 chip over a list with no three-run: "Should the 45 chip hide if there's no slot
-// combination for it?" → "Let's try greyed out"): a chip is live only when the list holds a clean block of its length AND the
-// nurse has that many claims left; a dead chip stays visible, greyed and not tappable (one look for both reasons — the
-// allowance chips were hidden before). A selection that goes dead falls to the largest live chip. The row itself still hides
-// when nothing at all is claimable (no unit, the Other view, allowance 0 — e.g. before the window opens; 784: no longer for a
-// missing name).
-let _live770 = null;
-// Build 784 (Tomas, Dec 13 9:58 PM: "I need to make the duration chips selectable without requiring entry of name/code"): the
-// chips and the outlines no longer wait for the name. A row that needs only a name (the window is open, nobody holds it, the
-// row reads "Enter name + code above") carries data-pre784 and counts as open for the blocks, so a nurse can tap 45 and see
-// where a 45 would fit before typing anything; the allowance before a name is the ramp's full allowance (nothing owned). The
-// chip picked before the name survives the name going in (770's "a new identity starts at 30" reset is gone); the chip goes
-// back to 30 when the name box empties — Clear, the shared-tablet idle clear, a submit — so the next nurse starts at 30.
-let _hadName784 = false;
-function _hasPre784(){ return !!document.querySelector('#slotsList .slot-row[data-pre784]'); }
-function _paintDur770(live, quiet){
-  const row = document.getElementById('durRow770'); if(!row) return false;
-  { const hasName = !!(((document.getElementById('nurseName') || {}).value) || '').trim(); if(_hadName784 && !hasName) _dur770 = 0; _hadName784 = hasName; } // 784 · 793: back to none
-  const remain = _durRemain770();
-  // Build 773 (Tomas, Dec 12 11:17 PM: "let's do 1 switch"): the per-shift Gap nudge setting (751) now covers the whole idea —
-  // the chips and outlines before the tap as well as the dialog after Submit. Off for a shift = the plain pre-770 list.
-  const show = (_durIdentityOk770() || _hasPre784()) && !!S.unit && S.shift !== 'Other' && remain >= 1 && _gapNudgeOn(S.shift); // 784: or rows that need only a name
-  row.style.display = show ? 'flex' : 'none';
-  if(!show) return false;
-  if(live && _dur770 && !live[_dur770]){ // 793: the lit length no longer fits — off, back to one slot at a time (no hop to another size)
-    const mins = _dur770 * 15; _dur770 = 0;
-    if(!quiet) toast(`No ${mins}-minute run fits now — slots are one at a time`);
-  }
-  row.querySelectorAll('.dur-chip').forEach(ch => {
-    const k = Number(ch.dataset.k), on = !live || !!live[k];
-    ch.style.display = '';
-    ch.classList.toggle('off', !on); ch.disabled = !on; ch.setAttribute('aria-disabled', on ? 'false' : 'true');
-    ch.classList.toggle('on', on && k === _dur770);
-  });
-  return true;
-}
-function _paintBlocks770(quiet){
-  if(_blockTap770) return; // the fan-out paints once when it is done
-  _blocks770.clear();
-  for(const key of [..._groups793.keys()]) if(!S.pendingClaims.has(key)) _groups793.delete(key); // 793: a run forgets slots no longer staged
-  const list = document.getElementById('slotsList'); if(!list) return;
+function _lensItems795(){ // one entry per slot in list order; open = the row offers a pick (+ Select, a lens button, or a row waiting only for the name)
+  const list = document.getElementById('slotsList'); if(!list) return null;
   const rows = [...list.querySelectorAll('.slot-row[data-slot]')];
-  rows.forEach(r => r.classList.remove('blk770', 'blk770-first', 'blk770-last', 'dim793'));
-  // one entry per slot in list order; open = the row offers + Select; a slot shown as several stream rows is never a block member
+  const pend = new Set([...S.pendingClaims].map(k => _parseClaimKey(k)).filter(p => p.shift === S.shift).map(p => p.time));
   const items = [], byT = new Map();
   rows.forEach(r => {
     const t = r.dataset.slot;
     if(byT.has(t)){ byT.get(t).multi = true; return; }
     const btn = r.querySelector('button');
-    const it = { t, r, open: !!(btn && /\+ Select/.test(btn.textContent)) || r.hasAttribute('data-pre784'), m: sortKey(t, S.shift), multi: false }; // 784: a row that needs only a name is open too
+    const open = r.hasAttribute('data-pre784') || !!(btn && (btn.classList.contains('lens795') || /\+ Select/.test(btn.textContent)));
+    const it = { t, r, m: sortKey(t, S.shift), multi: false, pend: pend.has(t), open };
     byT.set(t, it); items.push(it);
   });
+  return items;
+}
+function _paintLens795(){
+  if(_lensBusy795 || S.shift === 'Other') return;
+  const items = _lensItems795(); if(!items) return;
+  const maxK = Math.max(1, Math.min(3, _remain795()));
   const openAt = i => i >= 0 && i < items.length && items[i].open && !items[i].multi;
-  const okRem = n => n === 0 || n >= 2;
-  const stretches = [];
-  for(let i = 0; i < items.length;){
-    if(!openAt(i)){ i++; continue; }
-    let hi = i; while(hi + 1 < items.length && openAt(hi + 1) && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
-    stretches.push({ lo: i, hi, L: hi - i + 1 }); i = hi + 1;
-  }
-  const remain = _durRemain770();
-  _live770 = { 1: false, 2: false, 3: false };
-  [1, 2, 3].forEach(k => { _live770[k] = k <= remain && stretches.some(st => st.L >= k && okRem(st.L - k)); });
-  if(!_paintDur770(_live770, quiet)) return;
-  const k = _dur770;
-  if(!k || !_live770[k]) return; // 793: no chip lit → the plain list, nothing outlined, nothing dimmed
-  const mark = lo => {
-    const b = []; for(let p = lo; p < lo + k; p++) b.push(items[p].t);
-    b.forEach(t => _blocks770.set(t, b));
-    for(let p = lo; p < lo + k; p++){ const r = items[p].r; r.classList.add('blk770'); if(p === lo) r.classList.add('blk770-first'); if(p === lo + k - 1) r.classList.add('blk770-last'); }
-  };
-  // Build 791 (Tomas, Dec 14 9:04 AM, a six-slot stretch with only its two end pairs outlined: "I feel like if 30 is selected as
-  // the duration it should show all clean 30 groups that don't leave stranded slots"): every clean block, not just the two ends.
-  // A block at offset o of a stretch is clean when the pieces it leaves on each side (o before, L−k−o after) are each nothing or
-  // at least two slots — a lone slot is a strand. Clean blocks can overlap (a seven-stretch: offsets 2 and 3), and an outline
-  // can't, so they are taken left to right, each starting at or after the end of the last: 1015–1155 at 30 → 1015, 1055, 1135.
-  stretches.forEach(st => {
-    let next = st.lo;
-    for(let o = 0; o + k <= st.L; o++){
-      if(st.lo + o < next) continue;
-      if(okRem(o) && okRem(st.L - k - o)){ mark(st.lo + o); next = st.lo + o + k; }
-    }
+  items.forEach((it, i) => {
+    if(!it.open) return;
+    let avail = 1; // a slot shown as several stream rows offers only its own 15 and ends any run
+    if(!it.multi){ while(avail < maxK && openAt(i + avail) && Math.abs(items[i + avail].m - items[i + avail - 1].m) === SLOT_IV) avail++; }
+    let html = '';
+    for(let k = 1; k <= avail; k++) html += `<button type="button" class="btn btn-primary btn-sm lens795" data-t="${it.t}" data-k="${k}" onclick="stageRun795(this)" aria-label="${k * 15} minutes from ${fmt12(it.t)}">${k * 15}<span class="lens795-u">min</span></button>`;
+    const cell = it.r.lastElementChild; if(cell) cell.innerHTML = `<div class="lens795">${html}</div>`;
   });
-  // 793: a chip is lit — every open row outside an outlined run is dimmed and takes no tap (staged, taken and past rows are untouched)
-  rows.forEach(r => {
-    if(r.classList.contains('blk770')) return;
-    const btn = r.querySelector('button');
-    if((btn && /\+ Select/.test(btn.textContent)) || r.hasAttribute('data-pre784')) r.classList.add('dim793');
-  });
+}
+function stageRun795(btn){ // a length button: stage k consecutive slots from this row
+  if(S.submitting) return;
+  const t = String(btn.dataset.t || ''), k = Math.max(1, Math.min(3, Number(btn.dataset.k) || 1));
+  const row = btn.closest('.slot-row'), bn = row ? (row.dataset.bn || '') : '';
+  const name = ((document.getElementById('nurseName') || {}).value || '').trim(), ext = ((document.getElementById('nurseExt') || {}).value || '').trim();
+  if(!name || !lockOk(ext)){ const h = document.getElementById('nameExtHint'); if(h) h.style.display = 'block'; toast('Enter Vocera name and 3 character code', true); return; }
+  const items = _lensItems795(); if(!items) return;
+  const i = items.findIndex(it => it.t === t); if(i < 0 || !items[i].open) return;
+  const run = [items[i].t];
+  for(let p = i + 1; run.length < k && p < items.length && items[p].open && !items[p].multi && Math.abs(items[p].m - items[p - 1].m) === SLOT_IV; p++) run.push(items[p].t);
+  _lensBusy795 = true;
+  try { run.forEach(sl => { if(!S.pendingClaims.has(_claimKey(sl, null, bn))) togglePending(sl, null, bn); }); }
+  finally { _lensBusy795 = false; }
+  _paintDecor774();
+}
+function undoRun795(t){ // the staged card's Undo: the whole consecutive staged run around this slot comes off
+  if(S.submitting) return;
+  const items = _lensItems795(); if(!items) return;
+  const i = items.findIndex(it => it.t === String(t)); if(i < 0 || !items[i].pend) return;
+  let lo = i, hi = i;
+  while(lo - 1 >= 0 && items[lo - 1].pend && !items[lo - 1].multi && Math.abs(items[lo].m - items[lo - 1].m) === SLOT_IV) lo--;
+  while(hi + 1 < items.length && items[hi + 1].pend && !items[hi + 1].multi && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
+  const times = new Set(items.slice(lo, hi + 1).map(it => it.t));
+  _lensBusy795 = true;
+  try {
+    [...S.pendingClaims].forEach(key => { const p = _parseClaimKey(key); if(p.shift === S.shift && times.has(p.time)) S.pendingClaims.delete(key); });
+    updateSubmitBar();
+    times.forEach(sl => _updateSlotRow(sl));
+  } finally { _lensBusy795 = false; }
+  _paintDecor774();
 }
 
 // ── Build 748 (Tomas, Dec 8: "What can we do to discourage staff from leaving single slot gaps … for instance, leaving 0915"):
@@ -11295,7 +11224,6 @@ async function submitClaims(){
   S.pendingCancels.clear();
   S.pendingTransfers.clear();
   S.pickerOpenFor = null;
-  _dur770 = 0; _groups793.clear(); // 793: the next pick starts with no chip lit
   updateSubmitBar();
 
   // ── Summary toast ──
