@@ -2813,7 +2813,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-809'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-810'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -20763,7 +20763,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               { const ri = _runInfo[String(b.Id)]; // Build 456: the gaps toggle on the break's first row (809: no "run of" line — the pill carries the length)
                 if(ri && ri.n >= 2 && ri.i === 0 && ri.allConf){
                   const credit = ri.gaps ? gapsGivenCredit(ri.n) : 0;
-                  centerHtml += ` <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 7px;font-size:.68rem;margin-left:6px;vertical-align:middle${ri.gaps ? ';background:var(--green-lt);border-color:var(--green)' : ''}" onclick="toggleGapsGiven(${ri.firstId})">${ri.gaps ? `✓ gaps given · counts as ${ri.n + credit}` : '+ gaps'}</button>`;
+                  centerHtml += ` <button type="button" class="btn btn-ghost btn-sm" style="margin-left:6px;vertical-align:middle${ri.gaps ? ';background:var(--green-lt);border-color:var(--green)' : ''}" onclick="toggleGapsGiven(${ri.firstId})">${ri.gaps ? `✓ gaps given · counts as ${ri.n + credit}` : '+ gaps'}</button>`; // 810 (Tomas: "make the +gaps button bigger but consistent"): the same btn-sm as Undo, no shrinking
                 }
               }
               actionHtml = `<span style="font-size:.75rem;color:var(--green);font-weight:600;margin-right:6px">✓ Taken</span>
@@ -21017,7 +21017,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
 async function toggleGapsGiven(firstId){
   try {
     const cache = _bnConfirmCache; const all = (cache && cache.allBookings) || [];
-    const first = all.find(b => String(b.Id) === String(firstId)); if(!first){ toast('Run not found — reload the log', true); return; }
+    const first = all.find(b => String(b.Id) === String(firstId)); if(!first){ toast('Break not found — reload the log', true); return; }
     const sh = first.ShiftType === 'Noc' ? 'Noc' : 'Day';
     const runs = groupBookingsIntoRuns(all.filter(b => isStaffBooking(b) && String(b.IsCancelled) !== '1' && !isNotTaken(b) && (b.SlotDate || '').slice(0,10) === (first.SlotDate || '').slice(0,10) && b.ShiftType === first.ShiftType), sh);
     const run = runs.find(r => r.some(b => String(b.Id) === String(firstId))); if(!run) return;
@@ -21028,10 +21028,10 @@ async function toggleGapsGiven(firstId){
     run.forEach(b => { b.GapsGiven = on ? '1' : '0'; trackPatch(b.Id, { GapsGiven: on ? '1' : '0' }); });
     if(!_renderBNConfirm()) loadBNConfirm();
     const credit = on ? gapsGivenCredit(run.length) : 0;
-    toast(on ? `Gaps given on a run of ${run.length} — ${_runMinutes(run.length, true)} min${credit ? `, counts as ${run.length + credit}` : ''}` : `Gaps removed — run of ${run.length} counts as ${run.length}`);
+    toast(on ? `Gaps given on the ${run.length * 15}-min break — ${_runMinutes(run.length, true)} min${credit ? `, counts as ${run.length + credit}` : ''}` : `Gaps removed — the ${run.length * 15}-min break counts as ${run.length}`); // Build 810: "break", not "run" (Tomas's screenshot 12:17)
     Promise.all(run.map(b => spPatch(LISTS.bookings, b.Id, { GapsGiven: on ? 1 : 0 })))
-      .catch(e => { run.forEach(b => { b.GapsGiven = on ? '0' : '1'; trackPatch(b.Id, { GapsGiven: on ? '0' : '1' }); }); if(!_renderBNConfirm()) loadBNConfirm(); toast(`Couldn't update the run — ${(e && e.message) || e}`, true); });
-  } catch(e){ toast(`Couldn't update the run — ${(e && e.message) || e}`, true); }
+      .catch(e => { run.forEach(b => { b.GapsGiven = on ? '0' : '1'; trackPatch(b.Id, { GapsGiven: on ? '0' : '1' }); }); if(!_renderBNConfirm()) loadBNConfirm(); toast(`Couldn't update the break — ${(e && e.message) || e}`, true); });
+  } catch(e){ toast(`Couldn't update the break — ${(e && e.message) || e}`, true); }
 }
 // ═══ Build 486 (Tomas): HAND OFF one claim to another break nurse ═══════════════
 // A future claim on this BN's log goes to a same-wing BN who has that slot free (the
