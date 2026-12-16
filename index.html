@@ -2803,7 +2803,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-805'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-806'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -5405,12 +5405,13 @@ async function commitUnitChange(){
             .filter(u => u !== unit && !_rem717.includes(u)
               && !_coveredByOthers.has(u) && _poolOpen736(u, i.date, i.shift)); // 736
           if(suggested && !_cands.includes(suggested)) _cands.push(suggested); // the same pool — kept as a seatbelt
-          _cands.sort((a, b) => ((_mergedCounts[a] || 0) - (_mergedCounts[b] || 0)));
+          const _over806 = _overCap806(_rem717, i.shift); // Build 806: over-the-cap units sort last and carry the tag
+          _cands.sort((a, b) => ((_over806(a) ? 1 : 0) - (_over806(b) ? 1 : 0)) || ((_mergedCounts[a] || 0) - (_mergedCounts[b] || 0)));
           // Build 230 (verb sweep, 2026-07-10): the pre-picker hideBusy is
           // gone — the picker (z-9999) paints above the persistent overlay
           // per the 229 invariant, keeping the mutex continuous through the
           // whole substitute batch.
-          const _choice = await promptSubstitutePicker(unit, i.bn, i.date, i.shift, _cands, suggested);
+          const _choice = await promptSubstitutePicker(unit, i.bn, i.date, i.shift, _cands, suggested, { overCap: _over806 });
           const substitute = _choice.unit;
 
           // Build new Units array: remove closed unit, add the chosen substitute (if any)
@@ -5966,9 +5967,11 @@ function promptSubstitutePicker(closingUnit, bnName, date, shift, candidates, su
     const unitButtons = candidates.length
       ? candidates.map(u => {
           const isSug = (u === suggested);
+          const over = !!(opts.overCap && opts.overCap(u)); // Build 806: a second high-acuity unit, tagged in Tomas's words
           return `<button type="button" class="btn btn-pick _spPick" data-unit="${u}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%">
              <span>${u}</span>
              ${isSug ? '<span style="font-size:.72rem;font-weight:600;background:var(--teal-dk);color:#fff;padding:2px 8px;border-radius:10px">★ suggested</span>' : ''}
+             ${over ? '<span style="font-size:.72rem;font-weight:600;background:#fef3e2;color:#b45309;border:1px solid #f0c98a;padding:2px 8px;border-radius:10px;text-align:right">assigns 2nd Higher Demand unit</span>' : ''}
            </button>`;
         }).join('')
       : (opts.empty !== undefined ? opts.empty : ''); // Build 717 (Tomas: "just the choices"): no sentence when nothing is free — the drop button says it
@@ -12501,6 +12504,16 @@ function _subPool717(remainingUnits){
   const wings = new Set((remainingUnits || []).map(getUnitWing).filter(w => w === 'A' || w === 'D'));
   return wings.size ? _POOL736.filter(u => wings.has(getUnitWing(u))) : [..._POOL736];
 }
+// Build 806 (Tomas, Dec 16 9:15 AM, 6N closing on a 7N·6N Day row and the picker suggesting 8N: "its suggesting two high demand
+// units" → "Still give 8N as an option but label 'assigns 2nd Higher Demand unit'"): the acuity cap (430/661 — Day on by default,
+// high = 5A/7N/8N/10S) reaches the substitute pickers, which predate it (198). When the cap is on for the shift and the BN's
+// remaining units already hold a high unit, every other high unit is over the cap: the suggestion skips them unless nothing
+// else is open (the deal's own rule — cap-valid sets first, uncapped only when none exist), the lists sort them last, and the
+// picker tags them. They stay pickable.
+function _overCap806(remainingUnits, shift){
+  try { if(!_acuityCapOn(shift) || !(remainingUnits || []).some(u => isHighUnit(u))) return () => false; } catch(e){ return () => false; }
+  return u => isHighUnit(u);
+}
 function findSubstituteUnit(bnName, closedUnit, date, shift, allScheds, asOf=null, coverageCounts={}){
   // Build set of units already covered by OTHER active BNs on this shift
   const otherBNsUnits = new Set();
@@ -12557,7 +12570,10 @@ function findSubstituteUnit(bnName, closedUnit, date, shift, allScheds, asOf=nul
   const covOf = (u) => (u === '3C' || u === '4C')
     ? (coverageCounts['C_PAIR'] || 0)
     : (coverageCounts[u] || 0);
+  const overCap = _overCap806([...thisBNExistingUnits], shift); // Build 806
   candidates.sort((a, b) => {
+    const oa = overCap(a) ? 1 : 0, ob = overCap(b) ? 1 : 0;
+    if(oa !== ob) return oa - ob;
     const ca = covOf(a), cb = covOf(b);
     if(ca !== cb) return ca - cb;
     return a.localeCompare(b);
@@ -20881,10 +20897,12 @@ async function bnUnitSwap(){
   let cands = _subPool717(_rem717)
     .filter(u => u !== unit && !unitSet.has(u) && !heldByOthers.has(u) && _poolOpen736(u, dt, shift)); // 736
   if(suggested && suggested !== unit && !unitSet.has(suggested) && !cands.includes(suggested)) cands.push(suggested);
-  cands.sort((a, b) => ((counts[a] || 0) - (counts[b] || 0)));
+  const overCap = _overCap806(_rem717, shift); // Build 806: over-the-cap units sort last and carry the tag
+  cands.sort((a, b) => ((overCap(a) ? 1 : 0) - (overCap(b) ? 1 : 0)) || ((counts[a] || 0) - (counts[b] || 0)));
   const choice = await promptSubstitutePicker(unit, BNS.name, dt, shift, cands, suggested, {
     title: `${unitL} can't take coverage`,
-    question: `What to cover instead of <strong>${escHTML(unitL)}</strong> for the rest of this shift? Your other unit${units.length > 2 ? 's stay' : ' stays'} unchanged.`,
+    question: `What to cover instead of <strong>${escHTML(unitL)}</strong> for the rest of this shift? The other unit${units.length > 2 ? 's stay' : ' stays'} unchanged.`, // 806: no "Your"
+    overCap,
     drop: `No substitute — just drop ${unitL}`,
     cancel: true
   });
