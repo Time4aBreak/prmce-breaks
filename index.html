@@ -1903,13 +1903,17 @@ function _slotCardChanged(sh, k){
   _slotCardTint727(); _slotCardRefreshSummary(); // (733: only 'first' is a select now; kept for safety)
 }
 function _slotCardRefreshSummary(){ const d = _slotCardDraftAll(); ['Day', 'Noc'].forEach(sh => { const el = document.querySelector(`#slotCfgBody .slotsum[data-sh="${sh}"]`); if(el && d[sh]) el.innerHTML = _slotCardSummary(sh, d[sh]); const h = document.querySelector(`#slotCfgBody .slothud[data-sh="${sh}"]`); if(h && d[sh]) h.textContent = _slotHuddleNote733(d[sh]); }); }
+// Build 803 (Tomas, Dec 16 8:15 AM: "i saved changes to the slot windows on phone but the laptop did not pick them up" — the
+// laptop had the new windows (cached == server) but Settings was not open when they arrived, so this returned on the
+// visibility check, and opening Settings later re-inits the ramp/acuity cards (305) but never this one): a hidden card that
+// is not mid-edit redraws too, and the Settings entry calls this as well.
 function refreshSlotCardIfChanged(){
   const body = document.getElementById('slotCfgBody');
-  if(!body || !body.offsetParent) return;
-  if(body.contains(document.activeElement)) return;
+  if(!body) return;
   const sig = JSON.stringify(_slotCfg());
   if(sig === body.dataset.sig) return;
   if(JSON.stringify(_slotCardDraftAll()) !== body.dataset.sig) return; // unsaved edits — leave them
+  if(body.offsetParent && body.contains(document.activeElement)) return; // being edited right now
   initSlotCard();
 }
 async function saveSlotCfg(btn){
@@ -2782,7 +2786,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-15-802'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-803'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6891,6 +6895,7 @@ async function showSubTab(name, btn){
     // call on every entry.
     try { refreshUnitStatusGrid(); } catch(e){}
     try { initRampCard(); initAcuityCard(); } catch(e){}
+    try { refreshSlotCardIfChanged(); } catch(e){} // Build 803: the slot windows catch up on entry too (unsaved edits are kept)
     try { renderImportedNamesList(); } catch(e){}
   }
   if(name==='summary'){
