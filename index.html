@@ -2813,7 +2813,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-812'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-813'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10420,7 +10420,7 @@ function _klBN776(b){
 function _paintRuns774(){
   const list = document.getElementById('slotsList'); if(!list) return;
   const rows = [...list.querySelectorAll('.slot-row[data-slot]')];
-  rows.forEach(r => { r.classList.remove('run774', 'run774-first', 'run774-last', 'run774-rest', 'run774-own'); r.querySelectorAll('.runpill774').forEach(p => p.remove()); });
+  rows.forEach(r => { r.classList.remove('run774', 'run774-first', 'run774-last', 'run774-rest', 'run774-own'); r.querySelectorAll('.runpill774').forEach(p => p.remove()); r.querySelectorAll('.ctr813').forEach(el => { el.style.transform = ''; el.classList.remove('ctr813'); }); }); // 813: undo the centering too
   const c = _slotRenderCache; if(!c || !c.bMap || S.shift === 'Other' || c.shift !== S.shift) return;
   const pend795 = new Set([...S.pendingClaims].map(k => _parseClaimKey(k)).filter(p => p.shift === S.shift).map(p => p.time)); // 795: staged rows group too
   const seen = new Map(), items = [];
@@ -10462,6 +10462,16 @@ function _paintRuns774(){
       if(a.staged){ // 795: the staged card — the rows' own teal ring gives way to the merged edges, the rests lose their Undo, the head's Undo takes the run off
         for(let p = i; p <= hi; p++){ const r = items[p].r; r.style.borderColor = ''; r.style.boxShadow = ''; if(p > i && r.lastElementChild) r.lastElementChild.innerHTML = ''; }
         const hb = items[i].r.querySelector('button'); if(hb) hb.setAttribute('onclick', `undoRun795('${items[i].t}')`);
+      }
+      // Build 813 (Tomas, Dec 16 1:54 PM, a 75-min card with its one line at the top-left and four empty rows under it: "Can we get
+      // this to look more pleasant by centering everything?"): when the rests show nothing (another nurse's run, or a staged
+      // one — the owner's rests carry their time and Manage, so those stay), the head's time, name and action slide down to the
+      // vertical middle of the card. The rows stay as they are underneath (the fold, the gaps, NOW all keep working).
+      if(!own){
+        const hp = cont > i ? cont : i; // the row that carries the name (790: the continuation head when the fold hides the real one)
+        let total = 0; for(let p = hp; p <= hi; p++) total += items[p].r.offsetHeight;
+        const headH = items[hp].r.offsetHeight, dy = Math.round((total - headH) / 2);
+        if(dy > 2) [items[hp].r.querySelector('.slot-time'), items[hp].r.querySelector('.slot-name'), items[hp].r.children[2]].forEach(el => { if(el){ el.classList.add('ctr813'); el.style.transform = `translateY(${dy}px)`; } });
       }
     }
     i = hi + 1;
