@@ -2813,7 +2813,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-810'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-811'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9999,14 +9999,17 @@ async function _loadSlotsCore(silent=false, opts={}){
       if(isMine && !isPastSlot && !_pastPreview){ // Build 561: no Manage on a past day either
         if(isCancelStaged || isTransferStaged){
           actionHtml = `<button class="btn btn-ghost btn-sm" style="color:var(--muted)" onclick="unstageOwnedAndRender('${booking.Id}','${slot}')">↺ Undo</button>`;
-        } else if(isPickerOpen){
+        } else if(isPickerOpen){ // Build 811 (Tomas, 12:37: "at first i have 3 manage buttons, but they go away after I tap manage and back"):
+          // 808 changed only the repaint (~10822); this first render kept a Manage on every own row. The same rule here, from this render's own map.
+          const _r808 = _ownRun808(booking.Id, bMap); const _brk = _r808 && _r808.i === 0;
           actionHtml = `<div style="display:flex;gap:4px;flex-wrap:wrap">
-            <button class="btn btn-danger btn-sm" onclick="pickCancel('${booking.Id}','${slot}')">Cancel</button>
-            <button class="btn btn-primary btn-sm" onclick="pickTransfer('${booking.Id}','${slot}','${escJS(booking.NurseName)}')">Transfer</button>
+            <button class="btn btn-danger btn-sm" onclick="${_brk ? 'pickCancel808' : 'pickCancel'}('${booking.Id}','${slot}')">${_brk ? '✕ Cancel break' : 'Cancel'}</button>
+            <button class="btn btn-primary btn-sm" onclick="${_brk ? 'pickTransfer808' : 'pickTransfer'}('${booking.Id}','${slot}','${escJS(booking.NurseName)}')">${_brk ? '→ Transfer break' : 'Transfer'}</button>
             <button class="btn btn-ghost btn-sm" onclick="pickKeep('${slot}')">Keep</button>
           </div>`;
         } else {
-          actionHtml = `<button class="btn btn-danger btn-sm" onclick="openPicker('${booking.Id}','${slot}')">✕ Manage</button>`;
+          const _r808 = _ownRun808(booking.Id, bMap); // Build 811
+          actionHtml = (_r808 && _r808.i > 0) ? '' : `<button class="btn btn-danger btn-sm" onclick="openPicker('${booking.Id}','${slot}')">✕ Manage</button>`;
         }
       } else if(isPending){
         actionHtml = `<button class="btn btn-ghost btn-sm" style="color:var(--muted)" onclick="togglePending('${slot}', null, '${_bnEsc}')">↺ Undo</button>`;
@@ -10919,8 +10922,8 @@ function pickCancel(bookingId, slot){
 // Transfer break ask "all of it, or which time?" (the 807 modal); each chosen slot is staged the ordinary way, so Submit,
 // the per-row paint (strike / amber) and the row counts are untouched. Undo on a staged row clears the consecutive rows
 // staged the same way with it (as 795's Undo clears a staged run).
-function _ownRun808(bookingId){
-  const c = _slotRenderCache; if(!c || !c.bMap || !bookingId) return null;
+function _ownRun808(bookingId, bMapIn){ // Build 811: the full render passes its own map (the cache is written after the rows)
+  const c = bMapIn ? { bMap: bMapIn } : _slotRenderCache; if(!c || !c.bMap || !bookingId) return null;
   const sh = S.shift; if(sh === 'Other') return null;
   const me = Object.entries(c.bMap).find(([, b]) => b && String(b.Id) === String(bookingId)); if(!me) return null;
   const [slot0, b0] = me;
