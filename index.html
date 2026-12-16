@@ -2813,7 +2813,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-811'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-812'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -8305,13 +8305,19 @@ function constrainedRotation(units, bnBreakSet, shift, dateSeed, opts = {}){
     const endK = startK + Math.round(hrs * 60);
     slots = slots.filter(s => { const k = sortKey(normSlot(s), shift); return k >= startK && k < endK; });
   }
-  const rot = calculateBlockRotation(units, bnBreakSet || new Set(), slots, dateSeed, shift, opts.date);
+  // Build 812 (Tomas, Dec 16 12:52 PM, Pod 100 resumed and assigned to Tinsley, her log showing no rounds; the probe: her row
+  // right, Pod 100 open, a dry deal placing it on ten slots, the saved rotation holding none; the bed: the dealer put Pod 100's
+  // block at 1355–1455 — exactly the four slots Nurse F and Nurse C had claimed on 4A — and the pin overlay below then wrote
+  // 4A over all four, so the one block the area had was gone): the pinned slots are taken OUT of the deal first, like the
+  // BN's own breaks, so every unit gets its share of the free slots, and the pins are laid over afterwards as before.
+  const pins = (opts.bookings || []).filter(b => isStaffBooking(b) && String(b.IsCancelled) !== '1');
+  const excl = new Set([...(bnBreakSet || new Set()), ...pins.map(b => normSlot(b.SlotTime))]);
+  const rot = calculateBlockRotation(units, excl, slots, dateSeed, shift, opts.date);
   // Build 242: pin semantics aligned to Build 226 — ALL non-cancelled staff
   // bookings pin, including units outside current coverage (adjudicated
   // Keeps). Over-honoring is visible and benign; stranding is silent harm.
   const outside = [];
-  (opts.bookings || []).forEach(b => {
-    if(!isStaffBooking(b) || String(b.IsCancelled) === '1') return;
+  pins.forEach(b => {
     if(!units.includes(b.Unit)) outside.push(b);
     rot[normSlot(b.SlotTime)] = b.Unit;
   });
@@ -8567,8 +8573,10 @@ async function recalculateRotation(bnName, date, shift, asOf=null, preloads=null
   // (non-supp, active) row — '' = full shift. Pins stay with the Build-226
   // overlay below, unchanged.
   const _mainRow = scheds.find(s => String(s.IsSupplemental) !== '1' && (s.Status || '') !== 'inactive') || {};
+  // Build 812: the pins (below) reach the dealer, so their slots are left out of the deal instead of overwriting a dealt block
+  let _pins812 = []; try { _pins812 = ((preloads && preloads.bookings) ? preloads.bookings : (_batch692 ? (_batch692[2] || []) : [])).filter(b => pinsFor(b, bnName)); } catch(e){}
   const rotation = constrainedRotation(units, bnBreakSlots, shift, dateSeed,
-    { startTime: _mainRow.StartTime, hours: _mainRow.Hours, date });
+    { startTime: _mainRow.StartTime, hours: _mainRow.Hours, date, bookings: _pins812 });
   // Build 226: re-overlay PIN-BACKED slots after every recompute — kept or
   // transferred bookings (CreatedBy = this BN, unit deliberately outside
   // Units) must survive any repair/redeal/recompute, or the Keep/Transfer
