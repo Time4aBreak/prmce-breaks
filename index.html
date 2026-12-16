@@ -197,6 +197,10 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 .bn-default-slot[data-sh="Day"].pblk{border-left:4px solid royalblue}
 .bn-default-slot[data-sh="Noc"].pblk{border-left:4px solid midnightblue}
 .bn-default-slot.pblk.on{border-left-color:var(--teal)}
+/* Build 805 (Tomas, Dec 16 9:07 AM: "can my normal break times show the blocked slots"): the Slot windows blocked look (grey,
+   struck through), by the Settings card's own rule — the blocked list plus weekday-only slots other than 07:55, which the
+   huddle rule governs. Still tappable: the log allows an own break on the shift-change slots. */
+.bn-default-slot[data-sh].blk:not(.on){background:#e5e7eb;border-color:#9ca3af;color:#6b7280;text-decoration:line-through} /* [data-sh] lifts it over the band rules */
 /* Build 668: the Slot Windows chips — open / blocked / weekdays-only */
 .slotchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px}
 .slotchip{padding:5px 2px;border-radius:6px;border:1.5px solid var(--border);background:var(--bg);text-align:center;font-family:'DM Mono',monospace;font-size:.72rem;cursor:pointer;user-select:none}
@@ -2799,7 +2803,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-804'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-805'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7767,7 +7771,8 @@ function loadDefaultGrid(shift){
     const k = sortKey(t, shift), tier = k <= _kE804 ? 'tier-e' : (k <= _kP804 ? 'tier-p' : 'tier-l');
     let edge = '';
     if(tier === 'tier-p' && !(_c804.blocked.includes(t) || _c804.weekdayBlocked.includes(t))){ if(_primeOpen804 % _pb804 === 0) edge = ' pblk'; _primeOpen804++; }
-    return tier + edge;
+    const blk = (_c804.blocked.includes(t) || (_c804.weekdayBlocked.includes(t) && t !== '0755')) ? ' blk' : ''; // Build 805: the Settings card's `st` rule
+    return tier + edge + blk;
   };
 
   grid.innerHTML = slots.map(s => `
