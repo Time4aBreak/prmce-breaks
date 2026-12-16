@@ -2812,7 +2812,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-807'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-808'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10417,7 +10417,10 @@ function _paintRuns774(){
     if(seen.has(t)){ seen.get(t).multi = true; return; }
     const b = c.bMap[t];
     const booked = !!(b && isStaffBooking(b)), staged = !booked && pend795.has(t);
-    const nurse = booked ? String(b.NurseName || '') : (staged ? '\u0000staged' : ''); // 795: a staged run groups under a sentinel of its own (before 795 a staged row never grouped)
+    // 795: a staged run groups under a sentinel of its own (before 795 a staged row never grouped). Build 808: a row staged to
+    // cancel or transfer leaves its break and groups with its own kind — after "Drop 1355" the 30 that stays reads "30 min"
+    // from 1415, and "All of it" stays one card
+    const nurse = booked ? (S.pendingCancels.has(b.Id) ? '\u0000cancel' : S.pendingTransfers.has(b.Id) ? '\u0000xfer:' + String((S.pendingTransfers.get(b.Id) || {}).newFirst || '').toLowerCase() : String(b.NurseName || '')) : (staged ? '\u0000staged' : '');
     const it = { t, r, nurse, staged, m: sortKey(t, S.shift), multi: false, mine: r.classList.contains('mine'), hist: !!r.closest('#slotHistBody690') }; // 780: which side of the fold
     seen.set(t, it); items.push(it);
   });
@@ -10811,15 +10814,17 @@ function _renderSingleSlotRow(slot){
       // Staged action — show Undo button
       actionCell = `<button class="btn btn-ghost btn-sm" style="color:var(--muted)" onclick="unstageOwnedAndRender('${booking.Id}','${slot}')">↺ Undo</button>`;
     } else if(isPickerOpen){
-      // Picker open — show three inline buttons
+      // Picker open — show three inline buttons (808: on a break of 2+ slots the first row's buttons act on the break)
+      const _r808 = _ownRun808(myBookingId); const _brk = _r808 && _r808.i === 0;
       actionCell = `<div style="display:flex;gap:4px;flex-wrap:wrap">
-        <button class="btn btn-danger btn-sm" onclick="pickCancel('${booking.Id}','${slot}')">Cancel</button>
-        <button class="btn btn-primary btn-sm" onclick="pickTransfer('${booking.Id}','${slot}','${escJS(booking.NurseName)}')">Transfer</button>
+        <button class="btn btn-danger btn-sm" onclick="${_brk ? 'pickCancel808' : 'pickCancel'}('${booking.Id}','${slot}')">${_brk ? '✕ Cancel break' : 'Cancel'}</button>
+        <button class="btn btn-primary btn-sm" onclick="${_brk ? 'pickTransfer808' : 'pickTransfer'}('${booking.Id}','${slot}','${escJS(booking.NurseName)}')">${_brk ? '→ Transfer break' : 'Transfer'}</button>
         <button class="btn btn-ghost btn-sm" onclick="pickKeep('${slot}')">Keep</button>
       </div>`;
     } else {
-      // Default — show Manage button to open the picker
-      actionCell = `<button class="btn btn-danger btn-sm" onclick="openPicker('${booking.Id}','${slot}')">✕ Manage</button>`;
+      // Default — show Manage button to open the picker (808: on the first row of a break of 2+ slots only)
+      const _r808 = _ownRun808(myBookingId);
+      actionCell = (_r808 && _r808.i > 0) ? '' : `<button class="btn btn-danger btn-sm" onclick="openPicker('${booking.Id}','${slot}')">✕ Manage</button>`;
     }
   } else if(isPending){
     actionCell = `<button class="btn btn-ghost btn-sm" style="color:var(--muted)" onclick="togglePending('${slot}', null, '${_bnEsc}')">↺ Undo</button>`;
@@ -10907,6 +10912,51 @@ function pickCancel(bookingId, slot){
   stageCancel(bookingId);
   _updateOwnedSlotRow(slot);
 }
+// ── Build 808: Sign Up's Manage on an own break of 2+ slots ─────────────────────────────────────────────────────────
+// _ownRun808(id): the nurse's consecutive slots around this booking that are still ahead and not yet staged — the break
+// Manage acts on. Its first row carries Manage; the later rows carry none (Undo only, once staged). Cancel break and
+// Transfer break ask "all of it, or which time?" (the 807 modal); each chosen slot is staged the ordinary way, so Submit,
+// the per-row paint (strike / amber) and the row counts are untouched. Undo on a staged row clears the consecutive rows
+// staged the same way with it (as 795's Undo clears a staged run).
+function _ownRun808(bookingId){
+  const c = _slotRenderCache; if(!c || !c.bMap || !bookingId) return null;
+  const sh = S.shift; if(sh === 'Other') return null;
+  const me = Object.entries(c.bMap).find(([, b]) => b && String(b.Id) === String(bookingId)); if(!me) return null;
+  const [slot0, b0] = me;
+  const ok = (t, b) => b && isStaffBooking(b) && b.NurseName === b0.NurseName && !isPast(t, sh) && !S.pendingCancels.has(b.Id) && !S.pendingTransfers.has(b.Id);
+  if(!ok(slot0, b0)) return null;
+  const times = Object.keys(c.bMap).filter(t => ok(t, c.bMap[t])).sort((a, b) => sortKey(a, sh) - sortKey(b, sh));
+  let i = times.indexOf(slot0), lo = i, hi = i;
+  while(lo > 0 && sortKey(times[lo], sh) - sortKey(times[lo - 1], sh) === SLOT_IV) lo--;
+  while(hi + 1 < times.length && sortKey(times[hi + 1], sh) - sortKey(times[hi], sh) === SLOT_IV) hi++;
+  const slots = times.slice(lo, hi + 1); if(slots.length < 2) return null;
+  return { slots, ids: slots.map(t => String(c.bMap[t].Id)), n: slots.length, nurse: b0.NurseName, i: slots.indexOf(slot0) };
+}
+async function pickCancel808(bookingId, slot){
+  const g = _ownRun808(bookingId); if(!g) return pickCancel(bookingId, slot);
+  const xs = await _whichModal808({ title: '✕ Cancel break', sub: `${escHTML(S.unit || '')} · ${escHTML(bareName(g.nurse))} · ${fmt12(g.slots[0])} · ${g.n * 15} min`,
+    all: `All of it — cancel the ${g.n * 15} min`, hint: 'or tap the time to drop', slots: g.slots, text: xs => _bwText807(g, 'cancelled', xs, { shift: S.shift }) });
+  if(!xs){ closeSlotPicker(); _updateOwnedSlotRow(slot); return; }
+  g.ids.forEach((id, i) => { if(xs.includes(g.slots[i])) stageCancel(id); });
+  _updateOwnedSlotRow(slot);
+}
+function pickTransfer808(bookingId, slot, currentNurseName){
+  const g = _ownRun808(bookingId);
+  openTransferStagingModal(bookingId, slot, currentNurseName);
+  if(g && _transferStagingContext){ _transferStagingContext.run808 = g; document.getElementById('transferStagingTitle').textContent = `Transfer the ${fmt12(g.slots[0])} break · ${g.n * 15} min`; }
+}
+function unstageOwnedRun808(bookingId){ // the consecutive rows staged the same way as this one go back together
+  const c = _slotRenderCache; if(!c || !c.bMap) return [String(bookingId)];
+  const sh = S.shift;
+  const kind = b => S.pendingCancels.has(b.Id) ? 'cancel' : (S.pendingTransfers.has(b.Id) ? 'transfer:' + String((S.pendingTransfers.get(b.Id) || {}).newFirst || '').toLowerCase() : '');
+  const me = Object.entries(c.bMap).find(([, b]) => b && String(b.Id) === String(bookingId)); if(!me) return [String(bookingId)];
+  const [slot0, b0] = me, k0 = kind(b0); if(!k0) return [String(bookingId)];
+  const times = Object.keys(c.bMap).filter(t => { const b = c.bMap[t]; return b && isStaffBooking(b) && b.NurseName === b0.NurseName && kind(b) === k0; }).sort((a, b) => sortKey(a, sh) - sortKey(b, sh));
+  let i = times.indexOf(slot0), lo = i, hi = i;
+  while(lo > 0 && sortKey(times[lo], sh) - sortKey(times[lo - 1], sh) === SLOT_IV) lo--;
+  while(hi + 1 < times.length && sortKey(times[hi + 1], sh) - sortKey(times[hi], sh) === SLOT_IV) hi++;
+  return times.slice(lo, hi + 1).map(t => c.bMap[t].Id);
+}
 
 function pickKeep(slot){
   closeSlotPicker();
@@ -10922,7 +10972,8 @@ function pickTransfer(bookingId, slot, currentNurseName){
 
 // Called from the row's Undo button when an action is already staged
 function unstageOwnedAndRender(bookingId, slot){
-  unstageOwned(bookingId);
+  let ids = [bookingId]; try { ids = unstageOwnedRun808(bookingId); } catch(e){} // Build 808
+  ids.forEach(id => unstageOwned(id));
   _updateOwnedSlotRow(slot);
 }
 
@@ -11011,9 +11062,17 @@ function confirmTransferStaging(){
     errEl.style.display = 'block';
     return;
   }
-  stageTransfer(bookingId, newFirst, newExt, slot, slotShift);
+  const _run808 = _transferStagingContext.run808; // Build 808: a break of 2+ slots — all of it, or which time?
   document.getElementById('transferStagingModal').style.display = 'none';
   _transferStagingContext = null;
+  if(_run808){
+    _whichModal808({ title: '→ Transfer break', sub: `${escHTML(S.unit || '')} · ${escHTML(bareName(_run808.nurse))} · ${fmt12(_run808.slots[0])} · ${_run808.n * 15} min`,
+      all: `All of it — ${_run808.n * 15} min to ${escHTML(toTitleCase(newFirst))}`, hint: 'or tap the time(s) to transfer', slots: _run808.slots,
+      text: xs => _bwText807(_run808, 'transfer', xs, { toName: toTitleCase(newFirst), shift: S.shift }) })
+    .then(xs => { if(xs) _run808.ids.forEach((id, i) => { if(xs.includes(_run808.slots[i])) stageTransfer(id, newFirst, newExt, _run808.slots[i], slotShift); }); else closeSlotPicker(); _updateOwnedSlotRow(slot); });
+    return;
+  }
+  stageTransfer(bookingId, newFirst, newExt, slot, slotShift);
   _updateOwnedSlotRow(slot);
 }
 
@@ -18805,8 +18864,18 @@ function stageLogTransfer(id, nurseName, slotTime, unit){
   const _same766 = bareName(toName).toLowerCase() === bareName(nurseName).toLowerCase();
   if(_same766 && toUnit === unit){ toast(`${bareName(nurseName)} already has this break`, true); return; }
   if(_same766) toName = nurseName; // 766: the same nurse on another unit is a move — the stored name (and its code) stays
+  { const g = _brkGroup807(key); // Build 807: the whole break moves · Build 808 (Tomas, 11:09 "why is transfer all or nothing?"): or part of it
+    if(g && g.firstId === key){
+      _whichModal808({ title: '→ Transfer', sub: `${escHTML(formatNurse(nurseName))} · ${escHTML(unitLabel708(unit))} · ${fmt12(g.slots[0])} · ${g.n * 15} min`,
+        all: `All of it — ${g.n * 15} min to ${escHTML(formatNurse(toName))}`, hint: 'or tap the time(s) to transfer', slots: g.slots,
+        text: xs => _bwText807(g, 'transfer', xs, { toName: formatNurse(toName) }) })
+      .then(xs => { if(!xs) return; // change nothing — the name box stays open
+        g.ids.forEach((k, i) => { if(xs.includes(g.slots[i])) _prodLogStaged.set(k, { action: 'transfer', nurseName, slotTime: g.slots[i], unit, toName, toUnit }); });
+        _prodLogXferOpen.delete(key); _prodLogXferName.delete(key); _prodLogXferUnit.delete(key);
+        _prodLogUpdateHeader(); if(!_renderBNConfirm()) loadBNConfirm(); });
+      return;
+    } }
   _prodLogStaged.set(key, { action: 'transfer', nurseName, slotTime, unit, toName, toUnit });
-  { const g = _brkGroup807(key); if(g && g.firstId === key) g.ids.forEach((k, i) => { if(k !== key) _prodLogStaged.set(k, { action: 'transfer', nurseName, slotTime: g.slots[i], unit, toName, toUnit }); }); } // Build 807: the whole break moves
   _prodLogXferOpen.delete(key); _prodLogXferName.delete(key); _prodLogXferUnit.delete(key);
   _prodLogUpdateHeader();
   if(!_renderBNConfirm()) loadBNConfirm();
@@ -19056,39 +19125,57 @@ function unstageBreak807(id){
   const g = _brkGroup807(id); (g ? g.ids : [String(id)]).forEach(k => _prodLogStaged.delete(k));
   _brkRepaint807();
 }
-function _bwText807(g, action, xs){
+// The outcome in words — the confirm button's label and the first row's line. action: not_taken | cancelled | transfer.
+function _bwText807(g, action, xs, o){
+  o = o || {}; const sh = o.shift || BNS.shift;
   const kept = g.slots.filter(t => !xs.includes(t));
-  if(action === 'not_taken') return kept.length ? `✓ ${kept.length * 15} min taken · ✕ ${xs.map(fmt12).join(', ')} not taken` : `✕ ${g.n * 15} min not taken`;
-  if(!kept.length) return `✕ Cancel the ${g.n * 15} min`;
-  const sh = BNS.shift;
   const contiguous = kept.every((t, i) => !i || Math.abs(sortKey(t, sh) - sortKey(kept[i - 1], sh)) === SLOT_IV);
+  if(action === 'not_taken') return kept.length ? `✓ ${kept.length * 15} min taken · ✕ ${xs.map(fmt12).join(', ')} not taken` : `✕ ${g.n * 15} min not taken`;
+  if(action === 'transfer'){ // Build 808: a split — the rest stays with the nurse who has it
+    const to = escHTML(o.toName || ''), stays = escHTML(bareName(g.nurse || ''));
+    return kept.length ? `${xs.map(fmt12).join(', ')} to ${to} · ${kept.length * 15} min stays with ${stays}` : `${g.n * 15} min to ${to}`;
+  }
+  if(!kept.length) return `✕ Cancel the ${g.n * 15} min`;
   return `Drop ${xs.map(fmt12).join(', ')} · keep ${kept.length * 15} min${contiguous ? ` from ${fmt12(kept[0])}` : ` (${kept.map(fmt12).join(', ')})`}`;
+}
+// Build 808: the modal itself, shared by My Shift (Not Taken, Cancel, a split Transfer) and Sign Up's Manage (Cancel break,
+// Transfer break). o: { title, sub, all, hint, slots, text(xs) }. Resolves the chosen times — every slot for "All of it" —
+// or null for "Cancel — change nothing".
+async function _whichModal808(o){
+  const tStyle = x => `flex:1;font-family:'DM Mono',monospace;font-weight:700;font-size:.95rem;padding:10px 0${x ? ';background:var(--red-lt);border-color:var(--red);color:var(--red);text-decoration:line-through' : ''}`;
+  const html = `
+    <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${o.title}</div>
+    <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px">${o.sub}</div>
+    <button type="button" class="btn" data-pick="all" style="width:100%;text-align:left;background:var(--red-lt);border:1.5px solid var(--red);color:var(--red);font-weight:600;margin-bottom:10px">${o.all}</button>
+    <div style="font-size:.78rem;color:var(--muted);margin-bottom:6px">${o.hint}</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px">${o.slots.map(t => `<button type="button" class="btn btn-ghost bw807-t" data-t="${t}" style="${tStyle(false)}">${fmt12(t)}</button>`).join('')}</div>
+    <button type="button" class="btn btn-primary" id="bw807-go" data-pick="some" style="width:100%;display:none;margin-bottom:8px"></button>
+    <button type="button" class="btn btn-ghost" data-pick="" style="width:100%;color:var(--muted)">Cancel — change nothing</button>`;
+  const ans = await _swapModal(html, {
+    wire: m => {
+      const go = m.querySelector('#bw807-go'), ts = [...m.querySelectorAll('.bw807-t')];
+      const paint = () => { const xs = ts.filter(b => b.classList.contains('x')).map(b => b.dataset.t); if(!xs.length){ go.style.display = 'none'; return; } go.style.display = ''; go.innerHTML = o.text(xs); };
+      ts.forEach(b => { b.onclick = () => { b.classList.toggle('x'); b.style.cssText = tStyle(b.classList.contains('x')); paint(); }; });
+    },
+    read: m => [...m.querySelectorAll('.bw807-t.x')].map(b => b.dataset.t)
+  });
+  if(!ans || !ans.pick) return null;
+  const xs = ans.pick === 'all' ? o.slots.slice() : (ans.extra || []);
+  return xs.length ? xs : null;
 }
 async function breakWhich807(id, action){
   const g = _brkGroup807(id); if(!g) return stageBreakAction(id, action);
   const sh = BNS.shift, dt = BNS.date || shiftDate(sh), last = g.slots[g.n - 1];
   if(action === 'not_taken' && _slotIsAhead(dt, last, sh)){ toast(`${fmt12(last)} hasn't happened yet`, true); return; }
   const isNT = action === 'not_taken', mins = g.n * 15;
-  const tStyle = x => `flex:1;font-family:'DM Mono',monospace;font-weight:700;font-size:.95rem;padding:10px 0${x ? ';background:var(--red-lt);border-color:var(--red);color:var(--red);text-decoration:line-through' : ''}`;
-  const html = `
-    <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${isNT ? '✕ Not taken' : '✕ Cancel break'}</div>
-    <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px">${escHTML(formatNurse(g.nurse))} · ${escHTML(unitLabel708(g.unit))} · ${fmt12(g.slots[0])} · ${mins} min</div>
-    <button type="button" class="btn" data-pick="all" style="width:100%;text-align:left;background:var(--red-lt);border:1.5px solid var(--red);color:var(--red);font-weight:600;margin-bottom:10px">${isNT ? `All of it — ${mins} min not taken` : `All of it — cancel the ${mins} min`}</button>
-    <div style="font-size:.78rem;color:var(--muted);margin-bottom:6px">${isNT ? 'or tap the time that was not taken' : 'or tap the time to drop'}</div>
-    <div style="display:flex;gap:8px;margin-bottom:12px">${g.slots.map(t => `<button type="button" class="btn btn-ghost bw807-t" data-t="${t}" style="${tStyle(false)}">${fmt12(t)}</button>`).join('')}</div>
-    <button type="button" class="btn btn-primary" id="bw807-go" data-pick="some" style="width:100%;display:none;margin-bottom:8px"></button>
-    <button type="button" class="btn btn-ghost" data-pick="" style="width:100%;color:var(--muted)">Cancel — change nothing</button>`;
-  const ans = await _swapModal(html, {
-    wire: m => {
-      const go = m.querySelector('#bw807-go'), ts = [...m.querySelectorAll('.bw807-t')];
-      const paint = () => { const xs = ts.filter(b => b.classList.contains('x')).map(b => b.dataset.t); if(!xs.length){ go.style.display = 'none'; return; } go.style.display = ''; go.textContent = _bwText807(g, action, xs); };
-      ts.forEach(b => { b.onclick = () => { b.classList.toggle('x'); b.style.cssText = tStyle(b.classList.contains('x')); paint(); }; });
-    },
-    read: m => [...m.querySelectorAll('.bw807-t.x')].map(b => b.dataset.t)
+  const xs = await _whichModal808({
+    title: isNT ? '✕ Not taken' : '✕ Cancel break',
+    sub: `${escHTML(formatNurse(g.nurse))} · ${escHTML(unitLabel708(g.unit))} · ${fmt12(g.slots[0])} · ${mins} min`,
+    all: isNT ? `All of it — ${mins} min not taken` : `All of it — cancel the ${mins} min`,
+    hint: isNT ? 'or tap the time that was not taken' : 'or tap the time to drop',
+    slots: g.slots, text: xs => _bwText807(g, action, xs)
   });
-  if(!ans || !ans.pick) return;
-  const xs = ans.pick === 'all' ? g.slots.slice() : (ans.extra || []);
-  if(!xs.length) return;
+  if(!xs) return;
   g.ids.forEach((k, i) => {
     const t = g.slots[i];
     if(xs.includes(t)) _prodLogStaged.set(k, { action, nurseName: g.nurse, slotTime: t, unit: g.unit });
@@ -19101,12 +19188,13 @@ async function breakWhich807(id, action){
 function _brkSummary807(g){
   const acts = g.ids.map(k => { const st = _prodLogStaged.get(k); return st ? st.action : null; });
   const by = a => g.slots.filter((t, i) => acts[i] === a);
-  const t = by('confirmed'), nt = by('not_taken'), c = by('cancelled'), p = by(null);
+  const t = by('confirmed'), nt = by('not_taken'), c = by('cancelled'), x = by('transfer'), p = by(null);
   const parts = [];
   if(t.length) parts.push(`✓ ${t.length * 15} min taken`);
   if(nt.length) parts.push(`✗ ${nt.map(fmt12).join(', ')} not taken`);
   if(c.length) parts.push(`✕ ${c.map(fmt12).join(', ')} cancelled`);
-  if(c.length && p.length) parts.push(`${p.length * 15} min from ${fmt12(p[0])} stays`);
+  if(x.length){ const st = _prodLogStaged.get(g.ids[g.slots.indexOf(x[0])]); parts.push(`→ ${x.map(fmt12).join(', ')} to ${escHTML(formatNurse((st && st.toName) || ''))}`); } // Build 808: a split transfer
+  if((c.length || x.length) && p.length) parts.push(`${p.length * 15} min${x.length ? ` stays with ${escHTML(bareName(g.nurse || ''))}` : ` from ${fmt12(p[0])} stays`}`);
   return parts.join(' · ');
 }
 
@@ -20680,14 +20768,14 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             const _gActs807 = _g807 ? _g807.ids.map(k => { const st = _prodLogStaged.get(k); return st ? st.action : null; }) : [];
             const _gUniform807 = _g807 && _gActs807.every(a => a === _gActs807[0]);
             const _gAny807 = _g807 && _gActs807.some(Boolean);
+            const _pill807 = _g807 ? `<span class="runpill774">${_g807.n * 15} min</span>` : ''; // Build 808: the length in every state of the first row
             if(_g807 && _g807.i > 0){ // a later row of the break: the time, and its own mark only when the stage is mixed
               actionHtml = '';
               if(!_gAny807) centerHtml = '';
               else if(_gUniform807){ centerHtml = ''; extraStyle = _gActs807[0] === 'transfer' ? 'background:var(--teal-lt);' : ({ confirmed: 'background:var(--green-lt);', not_taken: 'background:var(--bg);', cancelled: 'background:var(--red-lt);' }[_gActs807[0]] || ''); }
               else { extraStyle = 'background:var(--teal-lt);';
-                centerHtml = { confirmed: '<span style="font-size:.8rem;color:var(--green);font-weight:600">✓ Taken</span>', not_taken: '<span style="font-size:.8rem;color:var(--muted);font-weight:600">✗ Not taken</span>', cancelled: '<span style="font-size:.8rem;color:var(--red);font-weight:600">✕ Cancelled</span>', transfer: '' }[stagedAction || ''] || ''; }
-            } else if(_g807 && stagedAction !== 'transfer' && !_xferOpen){ // the first row: the name once, the length, one set of buttons
-              const _pill807 = `<span class="runpill774">${_g807.n * 15} min</span>`;
+                centerHtml = { confirmed: '<span style="font-size:.8rem;color:var(--green);font-weight:600">✓ Taken</span>', not_taken: '<span style="font-size:.8rem;color:var(--muted);font-weight:600">✗ Not taken</span>', cancelled: '<span style="font-size:.8rem;color:var(--red);font-weight:600">✕ Cancelled</span>', transfer: `<span style="font-size:.8rem;color:var(--teal-dk);font-weight:600">→ to ${escHTML(formatNurse((staged && staged.toName) || ''))}</span>` }[stagedAction || ''] || ''; }
+            } else if(_g807 && !_xferOpen && (stagedAction !== 'transfer' || !_gUniform807)){ // the first row: the name once, the length, one set of buttons (808: a split transfer is a mix too)
               if(_gAny807 && _gUniform807){ // every slot staged the same — the 762 line, Undo clears the break
                 const _st762 = { confirmed: ['background:var(--green-lt);border:1.5px solid var(--green)', 'var(--green)', '✓ Taken'],
                                  not_taken: ['background:var(--bg);border:1.5px solid var(--muted)', 'var(--muted)', '✗ Not taken'],
@@ -20715,13 +20803,13 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             } else
             if(stagedAction === 'transfer'){ // Build 591: queued transfer — teal like a queued claim, Undo unstages
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
-              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>${_pill807}
                 <div style="font-size:.78rem;color:var(--teal-dk);font-weight:600;margin-top:3px">→ Transfer to ${formatNurse(staged.toName)}${staged.toUnit && staged.toUnit !== b.Unit ? ` on ${escHTML(unitLabel708(staged.toUnit))}` : ''} · SUBMIT below</div>`; // 761 · 766 the unit when it changes (formatNurse: a move keeps the stored name)
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageLogTransfer(${b.Id})" style="color:var(--muted)">↺ Undo</button>`;
             } else if(_xferOpen){ // Build 591: the name box — name only (563), Enter or ✓ queues, ✕ closes
               const _typed = _prodLogXferName.get(String(b.Id)) || '';
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
-              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>${_pill807}
                 <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap">
                   <span style="font-size:.78rem;color:var(--teal-dk);font-weight:600;white-space:nowrap">→ Transfer to</span>
                   <input id="xferName_${b.Id}" type="text" placeholder="Vocera Name" value="${escHTML(_typed)}" autocomplete="off" oninput="onLogTransferInput(${b.Id}, this)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); stageLogTransfer(${b.Id},'${esc(b.NurseName)}','${b.SlotTime}','${b.Unit}'); }" style="flex:1 1 120px;min-width:110px;max-width:260px;padding:6px 8px;font-size:.85rem;border:1px solid var(--border);border-radius:6px">
