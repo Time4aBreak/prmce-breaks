@@ -184,6 +184,19 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 .uc{padding:7px 4px;border-radius:8px;border:1.5px solid var(--border);background:var(--bg);text-align:center;font-family:'DM Mono',monospace;font-size:.8rem;font-weight:500;cursor:pointer;color:var(--muted);transition:all .15s;user-select:none}
 .uc:hover{border-color:var(--teal);color:var(--teal)}
 .uc.on{background:var(--teal-lt);border-color:var(--teal);color:var(--teal-dk);font-weight:700}
+/* Build 804 (Tomas, Dec 16 8:25/8:53 AM: "get the Slot windows early, prime, late chip colors to mirror onto the My breaks card …
+   the unit switch edge marker … option A except when the time is tapped the chip says BREAK"): the ⭐ My Normal Break Times
+   grid wears the Slot windows bands (727 colors) on its open chips and the Prime block start edge; a chosen chip stays teal
+   (the app's selected look) and reads BREAK. The edge survives on a chosen block start, in teal. */
+.bn-default-slot[data-sh="Day"].tier-e:not(.on){background:peachpuff;border-color:lightsalmon;color:firebrick}
+.bn-default-slot[data-sh="Day"].tier-p:not(.on){background:aliceblue;border-color:lightskyblue;color:royalblue}
+.bn-default-slot[data-sh="Day"].tier-l:not(.on){background:moccasin;border-color:orange;color:saddlebrown}
+.bn-default-slot[data-sh="Noc"].tier-e:not(.on){background:mistyrose;border-color:palevioletred;color:mediumvioletred}
+.bn-default-slot[data-sh="Noc"].tier-p:not(.on){background:lavender;border-color:slateblue;color:midnightblue}
+.bn-default-slot[data-sh="Noc"].tier-l:not(.on){background:thistle;border-color:orchid;color:purple}
+.bn-default-slot[data-sh="Day"].pblk{border-left:4px solid royalblue}
+.bn-default-slot[data-sh="Noc"].pblk{border-left:4px solid midnightblue}
+.bn-default-slot.pblk.on{border-left-color:var(--teal)}
 /* Build 668: the Slot Windows chips — open / blocked / weekdays-only */
 .slotchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px}
 .slotchip{padding:5px 2px;border-radius:6px;border:1.5px solid var(--border);background:var(--bg);text-align:center;font-family:'DM Mono',monospace;font-size:.72rem;cursor:pointer;user-select:none}
@@ -2786,7 +2799,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-803'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-804'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -4536,6 +4549,10 @@ async function _3CTick(){
     if(_changedKeys.includes('gapNudge')){ try { _gapNudgeRepaint751(); } catch(e){} } // Build 751: the toggles follow another device's flip
     if(_changedKeys.includes('slotConfig')){ // Build 668: the slot list itself moved — every slot view repaints
       try { refreshSlotCardIfChanged(); } catch(e){}
+      try { // Build 804: the ⭐ grid's slots, bands and block edges come from slotConfig too — repaint it when clean of unsaved stars
+        const g = document.getElementById('bnDefaultGrid');
+        if(g && g.innerHTML && typeof BNS !== 'undefined' && BNS.name && !BNS._defaultDirty) loadDefaultGrid(BNS.defaultShift || 'Day');
+      } catch(e){}
       try { if(S.unit) loadSlots(true); } catch(e){}
       try { if(typeof BNS !== 'undefined' && BNS.name && document.getElementById('bnConfirmList')) loadBNConfirm(); } catch(e){}
     }
@@ -7741,17 +7758,29 @@ function loadDefaultGrid(shift){
   if(!grid) return;
   const slots = generateSlots(shift);
   const saved = getDefaultTemplate(BNS.name, shift) || [];
+  // Build 804: each chip's band and Prime block edge, by the same rule as the Slot windows card (_slotCardTint727) — Prime
+  // blocks count open prime slots only, so a blocked prime slot does not start one
+  const _cfg804 = _slotCfg(), _c804 = _cfg804[shift === 'Noc' ? 'Noc' : 'Day'];
+  const _kE804 = sortKey(_c804.earlyEnd, shift), _kP804 = sortKey(_c804.primeEnd, shift), _pb804 = _cfg804.primeBlock || 4;
+  let _primeOpen804 = 0;
+  const _band804 = t => {
+    const k = sortKey(t, shift), tier = k <= _kE804 ? 'tier-e' : (k <= _kP804 ? 'tier-p' : 'tier-l');
+    let edge = '';
+    if(tier === 'tier-p' && !(_c804.blocked.includes(t) || _c804.weekdayBlocked.includes(t))){ if(_primeOpen804 % _pb804 === 0) edge = ' pblk'; _primeOpen804++; }
+    return tier + edge;
+  };
 
   grid.innerHTML = slots.map(s => `
-    <div class="uc bn-default-slot${saved.includes(s)?' on':''}" data-slot="${s}"
+    <div class="uc bn-default-slot ${_band804(s)}${saved.includes(s)?' on':''}" data-slot="${s}" data-sh="${shift}" aria-label="${fmt12(s)}"
       onclick="toggleDefaultSlot(this,'${s}')" style="font-size:.78rem;padding:6px 4px;text-align:center">
-      ${fmt12(s)}
+      ${saved.includes(s) ? 'BREAK' : fmt12(s)}
     </div>`).join('');
   BNS._defaultDirty = false; // Build 215: grid now reflects saved state
 }
 
 function toggleDefaultSlot(el, slot){
   el.classList.toggle('on');
+  el.textContent = el.classList.contains('on') ? 'BREAK' : fmt12(slot); // Build 804: a chosen chip reads BREAK
   BNS._defaultDirty = true; // Build 215: unsaved stars — tick must not repaint the grid
 }
 
