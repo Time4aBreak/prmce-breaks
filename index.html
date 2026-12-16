@@ -130,6 +130,15 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 #slotsList .slot-row.run774:not(.run774-last){border-bottom-color:transparent;border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
 #slotsList .slot-row.run774:not(.run774-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 .ubadge777{display:inline-block;padding:0 7px;border:1.5px solid transparent;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;vertical-align:middle;white-space:nowrap;min-width:40px;text-align:center;box-sizing:border-box} /* 777 · 779: its own column on the log, so no side margin and one footprint · 783: every badge carries the border box, so an outlined boarder badge is the same size as a filled one */
+/* Build 807 (Tomas, Dec 16 8:08 AM: "Need for the staff and BN to be able to makes changes to an entire run rather than
+   individually" → 10:46 "ok let's try it"): on My Shift a pending break of 2+ slots is one bracket — the first row carries the
+   unit, the name, the length and ONE set of buttons; the later rows keep their time (dimmed) and nothing else, so the column
+   stays a timeline and NOW still lands on a row. The ✕ actions ask "all of it, or which time?" in a modal (breakWhich807). */
+#bnConfirmList .slot-row.brk807{border-color:var(--teal)}
+#bnConfirmList .slot-row.brk807:not(.brk807-last){border-bottom:1px dashed #cfe5e5;border-bottom-left-radius:0;border-bottom-right-radius:0}
+#bnConfirmList .slot-row.brk807:not(.brk807-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
+#bnConfirmList .slot-row.brk807-rest{padding-top:5px !important;padding-bottom:5px !important}
+#bnConfirmList .slot-row.brk807-rest .slot-time{color:var(--muted);font-weight:400}
 .runpill774{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;vertical-align:middle;letter-spacing:.02em;white-space:nowrap}
 .slot-row.taken{background:var(--bg);border-color:var(--border)}.slot-row.taken.past{background:var(--bg-alt);border-color:var(--border);opacity:.7}
 .slot-row.past{opacity:.6;pointer-events:none} /* Build 704: history rows (the 690 fold, opened on purpose) were .38 — too faint on the tablet */
@@ -2803,7 +2812,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-806'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-807'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -18797,11 +18806,13 @@ function stageLogTransfer(id, nurseName, slotTime, unit){
   if(_same766 && toUnit === unit){ toast(`${bareName(nurseName)} already has this break`, true); return; }
   if(_same766) toName = nurseName; // 766: the same nurse on another unit is a move — the stored name (and its code) stays
   _prodLogStaged.set(key, { action: 'transfer', nurseName, slotTime, unit, toName, toUnit });
+  { const g = _brkGroup807(key); if(g && g.firstId === key) g.ids.forEach((k, i) => { if(k !== key) _prodLogStaged.set(k, { action: 'transfer', nurseName, slotTime: g.slots[i], unit, toName, toUnit }); }); } // Build 807: the whole break moves
   _prodLogXferOpen.delete(key); _prodLogXferName.delete(key); _prodLogXferUnit.delete(key);
   _prodLogUpdateHeader();
   if(!_renderBNConfirm()) loadBNConfirm();
 }
 function unstageLogTransfer(id){
+  { const g = _brkGroup807(id); if(g) g.ids.forEach(k => _prodLogStaged.delete(k)); } // Build 807
   _prodLogStaged.delete(String(id));
   _prodLogUpdateHeader();
   if(!_renderBNConfirm()) loadBNConfirm();
@@ -19022,6 +19033,81 @@ function stageBreakAction(id, action, nurseName, slotTime, unit){
   // Render from cache — no network round trip. Falls back to full reload
   // if cache is empty (e.g. first call after page load).
   if(!_renderBNConfirm()) loadBNConfirm();
+}
+
+// ── Build 807: a pending break of 2+ consecutive slots (same nurse, same unit) acts as one ──────────────────────────────
+// _brk807 is rebuilt by every log render: booking id → { ids, slots, n, firstId, nurse, unit, i }. The buttons live on the
+// first row. ✓ Taken stages every slot; ✕ Not Taken / ✕ Cancel open a modal — "All of it", or tap the time(s) — and stage
+// per slot (a time not taken → that slot not_taken, the others confirmed; a time dropped → that slot cancelled, the others
+// stay pending). → Transfer queues on the first row and stageLogTransfer fans it out; → Hand off already moves the run (487).
+// Undo on the first row clears every slot. Submit is untouched — these are ordinary per-slot entries in _prodLogStaged.
+let _brk807 = {};
+function _brkGroup807(id){ return _brk807[String(id)] || null; }
+function _brkByIdCache807(){ const m = {}; try { ((_bnConfirmCache && _bnConfirmCache.allBookings) || []).forEach(x => { m[String(x.Id)] = x; }); } catch(e){} return m; }
+function _brkRepaint807(){ _prodLogUpdateHeader(); if(!_renderBNConfirm()) loadBNConfirm(); }
+function stageBreak807(id, action){
+  const g = _brkGroup807(id); if(!g) return stageBreakAction(id, action);
+  const sh = BNS.shift, dt = BNS.date || shiftDate(sh), last = g.slots[g.n - 1];
+  if((action === 'confirmed' || action === 'not_taken') && _slotIsAhead(dt, last, sh)){ toast(`${fmt12(last)} hasn't happened yet`, true); return; } // 442: the whole break has to have happened
+  g.ids.forEach((k, i) => _prodLogStaged.set(k, { action, nurseName: g.nurse, slotTime: g.slots[i], unit: g.unit }));
+  _brkRepaint807();
+}
+function unstageBreak807(id){
+  const g = _brkGroup807(id); (g ? g.ids : [String(id)]).forEach(k => _prodLogStaged.delete(k));
+  _brkRepaint807();
+}
+function _bwText807(g, action, xs){
+  const kept = g.slots.filter(t => !xs.includes(t));
+  if(action === 'not_taken') return kept.length ? `✓ ${kept.length * 15} min taken · ✕ ${xs.map(fmt12).join(', ')} not taken` : `✕ ${g.n * 15} min not taken`;
+  if(!kept.length) return `✕ Cancel the ${g.n * 15} min`;
+  const sh = BNS.shift;
+  const contiguous = kept.every((t, i) => !i || Math.abs(sortKey(t, sh) - sortKey(kept[i - 1], sh)) === SLOT_IV);
+  return `Drop ${xs.map(fmt12).join(', ')} · keep ${kept.length * 15} min${contiguous ? ` from ${fmt12(kept[0])}` : ` (${kept.map(fmt12).join(', ')})`}`;
+}
+async function breakWhich807(id, action){
+  const g = _brkGroup807(id); if(!g) return stageBreakAction(id, action);
+  const sh = BNS.shift, dt = BNS.date || shiftDate(sh), last = g.slots[g.n - 1];
+  if(action === 'not_taken' && _slotIsAhead(dt, last, sh)){ toast(`${fmt12(last)} hasn't happened yet`, true); return; }
+  const isNT = action === 'not_taken', mins = g.n * 15;
+  const tStyle = x => `flex:1;font-family:'DM Mono',monospace;font-weight:700;font-size:.95rem;padding:10px 0${x ? ';background:var(--red-lt);border-color:var(--red);color:var(--red);text-decoration:line-through' : ''}`;
+  const html = `
+    <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${isNT ? '✕ Not taken' : '✕ Cancel break'}</div>
+    <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px">${escHTML(formatNurse(g.nurse))} · ${escHTML(unitLabel708(g.unit))} · ${fmt12(g.slots[0])} · ${mins} min</div>
+    <button type="button" class="btn" data-pick="all" style="width:100%;text-align:left;background:var(--red-lt);border:1.5px solid var(--red);color:var(--red);font-weight:600;margin-bottom:10px">${isNT ? `All of it — ${mins} min not taken` : `All of it — cancel the ${mins} min`}</button>
+    <div style="font-size:.78rem;color:var(--muted);margin-bottom:6px">${isNT ? 'or tap the time that was not taken' : 'or tap the time to drop'}</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px">${g.slots.map(t => `<button type="button" class="btn btn-ghost bw807-t" data-t="${t}" style="${tStyle(false)}">${fmt12(t)}</button>`).join('')}</div>
+    <button type="button" class="btn btn-primary" id="bw807-go" data-pick="some" style="width:100%;display:none;margin-bottom:8px"></button>
+    <button type="button" class="btn btn-ghost" data-pick="" style="width:100%;color:var(--muted)">Cancel — change nothing</button>`;
+  const ans = await _swapModal(html, {
+    wire: m => {
+      const go = m.querySelector('#bw807-go'), ts = [...m.querySelectorAll('.bw807-t')];
+      const paint = () => { const xs = ts.filter(b => b.classList.contains('x')).map(b => b.dataset.t); if(!xs.length){ go.style.display = 'none'; return; } go.style.display = ''; go.textContent = _bwText807(g, action, xs); };
+      ts.forEach(b => { b.onclick = () => { b.classList.toggle('x'); b.style.cssText = tStyle(b.classList.contains('x')); paint(); }; });
+    },
+    read: m => [...m.querySelectorAll('.bw807-t.x')].map(b => b.dataset.t)
+  });
+  if(!ans || !ans.pick) return;
+  const xs = ans.pick === 'all' ? g.slots.slice() : (ans.extra || []);
+  if(!xs.length) return;
+  g.ids.forEach((k, i) => {
+    const t = g.slots[i];
+    if(xs.includes(t)) _prodLogStaged.set(k, { action, nurseName: g.nurse, slotTime: t, unit: g.unit });
+    else if(isNT) _prodLogStaged.set(k, { action: 'confirmed', nurseName: g.nurse, slotTime: t, unit: g.unit });
+    else _prodLogStaged.delete(k);
+  });
+  _brkRepaint807();
+}
+// The first row's line while the break is staged: one line for a uniform stage, the mix spelled out otherwise.
+function _brkSummary807(g){
+  const acts = g.ids.map(k => { const st = _prodLogStaged.get(k); return st ? st.action : null; });
+  const by = a => g.slots.filter((t, i) => acts[i] === a);
+  const t = by('confirmed'), nt = by('not_taken'), c = by('cancelled'), p = by(null);
+  const parts = [];
+  if(t.length) parts.push(`✓ ${t.length * 15} min taken`);
+  if(nt.length) parts.push(`✗ ${nt.map(fmt12).join(', ')} not taken`);
+  if(c.length) parts.push(`✕ ${c.map(fmt12).join(', ')} cancelled`);
+  if(c.length && p.length) parts.push(`${p.length * 15} min from ${fmt12(p[0])} stays`);
+  return parts.join(' · ');
 }
 
 // Stage adding a BN break on an unclaimed Prod Log slot. Keyed by
@@ -20337,6 +20423,15 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
           run.forEach((x, i) => { _runInfo[String(x.Id)] = { n: run.length, i, gaps, allConf, firstId: run[0].Id }; });
         });
       } catch(e){}
+      // Build 807: the PENDING breaks of 2+ slots — the ones with buttons — grouped the same way
+      _brk807 = {};
+      try {
+        groupBookingsIntoRuns(staffBookings.filter(b => String(b.IsCancelled) !== '1' && !isConfirmed(b) && !isNotTaken(b)), shift).forEach(run => {
+          if(run.length < 2) return;
+          const g = { ids: run.map(x => String(x.Id)), slots: run.map(x => normSlot(x.SlotTime)), n: run.length, firstId: String(run[0].Id), nurse: run[0].NurseName, unit: run[0].Unit };
+          run.forEach((x, i) => { _brk807[String(x.Id)] = Object.assign({ i }, g); });
+        });
+      } catch(e){}
 
       // BN's own breaks (from allBookings) — use isBNBreak helper since
       // Sheets returns the field as string "0"/"1" not number.
@@ -20581,6 +20676,43 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             // Pending — staging buttons
             const stagedAction = staged ? staged.action : null;
             const _xferOpen = _prodLogXferOpen.has(String(b.Id)); // Build 591
+            const _g807 = _brk807[String(b.Id)] || null; // Build 807: part of a pending break of 2+ slots?
+            const _gActs807 = _g807 ? _g807.ids.map(k => { const st = _prodLogStaged.get(k); return st ? st.action : null; }) : [];
+            const _gUniform807 = _g807 && _gActs807.every(a => a === _gActs807[0]);
+            const _gAny807 = _g807 && _gActs807.some(Boolean);
+            if(_g807 && _g807.i > 0){ // a later row of the break: the time, and its own mark only when the stage is mixed
+              actionHtml = '';
+              if(!_gAny807) centerHtml = '';
+              else if(_gUniform807){ centerHtml = ''; extraStyle = _gActs807[0] === 'transfer' ? 'background:var(--teal-lt);' : ({ confirmed: 'background:var(--green-lt);', not_taken: 'background:var(--bg);', cancelled: 'background:var(--red-lt);' }[_gActs807[0]] || ''); }
+              else { extraStyle = 'background:var(--teal-lt);';
+                centerHtml = { confirmed: '<span style="font-size:.8rem;color:var(--green);font-weight:600">✓ Taken</span>', not_taken: '<span style="font-size:.8rem;color:var(--muted);font-weight:600">✗ Not taken</span>', cancelled: '<span style="font-size:.8rem;color:var(--red);font-weight:600">✕ Cancelled</span>', transfer: '' }[stagedAction || ''] || ''; }
+            } else if(_g807 && stagedAction !== 'transfer' && !_xferOpen){ // the first row: the name once, the length, one set of buttons
+              const _pill807 = `<span class="runpill774">${_g807.n * 15} min</span>`;
+              if(_gAny807 && _gUniform807){ // every slot staged the same — the 762 line, Undo clears the break
+                const _st762 = { confirmed: ['background:var(--green-lt);border:1.5px solid var(--green)', 'var(--green)', '✓ Taken'],
+                                 not_taken: ['background:var(--bg);border:1.5px solid var(--muted)', 'var(--muted)', '✗ Not taken'],
+                                 cancelled: ['background:var(--red-lt);border:1.5px solid var(--red)', 'var(--red)', '✕ Will cancel'] }[stagedAction];
+                extraStyle = _st762[0];
+                centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>${_pill807}
+                  <div style="font-size:.78rem;color:${_st762[1]};font-weight:600;margin-top:3px">${_st762[2]} · SUBMIT below</div>`;
+                actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageBreak807('${b.Id}')" style="color:var(--muted)">↺ Undo</button>`;
+              } else if(_gAny807){ // a mix — spelled out on the first row, marked on the others
+                extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
+                centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>${_pill807}
+                  <div style="font-size:.78rem;color:var(--teal-dk);font-weight:600;margin-top:3px">${_brkSummary807(_g807)} · SUBMIT below</div>`;
+                actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageBreak807('${b.Id}')" style="color:var(--muted)">↺ Undo</button>`;
+              } else {
+                centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>${_pill807}`;
+                const _last807 = _g807.slots[_g807.n - 1];
+                const _notYetAll = _slotIsAhead(dt, _last807, shift); // 442, for the whole break: its last slot has to have come around
+                const _gate = _notYetAll ? ' disabled title="' + fmt12(_last807) + " hasn't happened yet\"" : '';
+                actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageBreak807('${b.Id}','confirmed')" style="margin-right:4px${_notYetAll ? ';opacity:.45' : ''}"${_gate}>✓ Taken</button>
+                  <button class="btn btn-ghost btn-sm" onclick="breakWhich807('${b.Id}','not_taken')" style="margin-right:4px;color:var(--muted)${_notYetAll ? ';opacity:.45' : ''}"${_gate}>✗ Not Taken</button>
+                  <button class="btn btn-ghost btn-sm" onclick="breakWhich807('${b.Id}','cancelled')" style="color:var(--muted)">✕ Cancel</button>
+                  <button class="btn btn-ghost btn-sm" style="color:var(--muted)" onclick="openLogTransfer(${b.Id})" title="A different staff nurse takes this break">→ Transfer</button>`
+                  + (!isPast ? `<button class="btn btn-ghost btn-sm" style="margin-left:4px" onclick="handOffClaim(${b.Id})" title="Another break nurse gives this break">→ Hand off</button>` : '');
+              }
+            } else
             if(stagedAction === 'transfer'){ // Build 591: queued transfer — teal like a queued claim, Undo unstages
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal)';
               centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>
@@ -20737,9 +20869,11 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         // own column / before the time → "own column between time and name"): the unit badge is the row's second column, so the
         // colours run in one straight stripe and the names start on one line. A claimed row shows the break's unit, an open or
         // pre-shift slot its rotation unit; the BN's own break, blocked slots and off-window rows leave the column empty.
-        const _rowUnit779 = (isOwnBreak || isHardBlocked || _isOffWindow) ? '' : (b ? b.Unit : rotationUnit);
+        const _gRow807 = (b && !isOwnBreak && !_isOffWindow && !isConfirmed(b) && !isNotTaken(b)) ? (_brk807[String(b.Id)] || null) : null; // Build 807
+        const _gCls807 = _gRow807 ? ` brk807${_gRow807.i === 0 ? ' brk807-first' : ' brk807-rest'}${_gRow807.i === _gRow807.n - 1 ? ' brk807-last' : ''}` : '';
+        const _rowUnit779 = (isOwnBreak || isHardBlocked || _isOffWindow || (_gRow807 && _gRow807.i > 0)) ? '' : (b ? b.Unit : rotationUnit);
         const _ub779 = _rowUnit779 ? _unitBadge777(_rowUnit779) : '';
-        return `<div class="slot-row bn-confirm-row ${rowClass}"${_isNowSlot ? ' data-nowslot="1"' : ''} style="${_nowStyle}${_preShiftStyle}margin-bottom:6px;display:grid;grid-template-columns:minmax(3.4em,max-content) minmax(44px,auto) 1fr auto;gap:8px;align-items:center;padding:10px 12px;${extraStyle}">
+        return `<div class="slot-row bn-confirm-row ${rowClass}${_gCls807}"${_isNowSlot ? ' data-nowslot="1"' : ''} style="${_nowStyle}${_preShiftStyle}margin-bottom:${_gRow807 && _gRow807.i < _gRow807.n - 1 ? '0' : '6px'};display:grid;grid-template-columns:minmax(3.4em,max-content) minmax(44px,auto) 1fr auto;gap:8px;align-items:center;padding:10px 12px;${extraStyle}">
           <div class="slot-time">${fmt12(slot)}${_isNowSlot ? '<span style="display:block;width:max-content;margin-top:2px;background:#00897b;color:#fff;border-radius:99px;padding:0 6px;font-size:.62rem;font-weight:700;line-height:1.5">NOW</span>' : ''}</div><!-- 779: the pill sits under the time, so it never runs under the unit badge (it used to spill over the name) -->
           <div class="ubcol779">${_ub779}</div>
           <div>${_centerHtmlFinal}</div>
