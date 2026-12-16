@@ -135,6 +135,7 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
    unit, the name, the length and ONE set of buttons; the later rows keep their time (dimmed) and nothing else, so the column
    stays a timeline and NOW still lands on a row. The ✕ actions ask "all of it, or which time?" in a modal (breakWhich807). */
 #bnConfirmList .slot-row.brk807{border-color:var(--teal)}
+#bnConfirmList .slot-row.brk807.confirmed{border-color:var(--green)} /* 809: a taken break keeps the taken edge */
 #bnConfirmList .slot-row.brk807:not(.brk807-last){border-bottom:1px dashed #cfe5e5;border-bottom-left-radius:0;border-bottom-right-radius:0}
 #bnConfirmList .slot-row.brk807:not(.brk807-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 #bnConfirmList .slot-row.brk807-rest{padding-top:5px !important;padding-bottom:5px !important}
@@ -2812,7 +2813,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-808'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-809'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -19121,6 +19122,9 @@ function stageBreak807(id, action){
   g.ids.forEach((k, i) => _prodLogStaged.set(k, { action, nurseName: g.nurse, slotTime: g.slots[i], unit: g.unit }));
   _brkRepaint807();
 }
+function undoBreak809(id){ // Undo on a taken / not-taken break: every slot back to pending (each its own optimistic patch, as before)
+  const g = _brkGroup807(id); (g ? g.ids : [String(id)]).forEach(k => undoBreakStatus(k));
+}
 function unstageBreak807(id){
   const g = _brkGroup807(id); (g ? g.ids : [String(id)]).forEach(k => _prodLogStaged.delete(k));
   _brkRepaint807();
@@ -20511,13 +20515,19 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
           run.forEach((x, i) => { _runInfo[String(x.Id)] = { n: run.length, i, gaps, allConf, firstId: run[0].Id }; });
         });
       } catch(e){}
-      // Build 807: the PENDING breaks of 2+ slots — the ones with buttons — grouped the same way
+      // Build 807: the PENDING breaks of 2+ slots — the ones with buttons — grouped the same way. Build 809 (Tomas, 11:38 "what's
+      // the consistent behavior for consecutive claimed slots, group them or single rows?" → group): consecutive slots of the
+      // same nurse on the same unit IN THE SAME STATE are one card — pending, taken or not taken; where the state changes the
+      // break splits into adjacent cards. g.st carries the state.
       _brk807 = {};
       try {
-        groupBookingsIntoRuns(staffBookings.filter(b => String(b.IsCancelled) !== '1' && !isConfirmed(b) && !isNotTaken(b)), shift).forEach(run => {
-          if(run.length < 2) return;
-          const g = { ids: run.map(x => String(x.Id)), slots: run.map(x => normSlot(x.SlotTime)), n: run.length, firstId: String(run[0].Id), nurse: run[0].NurseName, unit: run[0].Unit };
-          run.forEach((x, i) => { _brk807[String(x.Id)] = Object.assign({ i }, g); });
+        const _stOf809 = b => isConfirmed(b) ? 'confirmed' : (isNotTaken(b) ? 'not_taken' : 'pending');
+        ['pending', 'confirmed', 'not_taken'].forEach(st => {
+          groupBookingsIntoRuns(staffBookings.filter(b => String(b.IsCancelled) !== '1' && _stOf809(b) === st), shift).forEach(run => {
+            if(run.length < 2) return;
+            const g = { st, ids: run.map(x => String(x.Id)), slots: run.map(x => normSlot(x.SlotTime)), n: run.length, firstId: String(run[0].Id), nurse: run[0].NurseName, unit: run[0].Unit };
+            run.forEach((x, i) => { _brk807[String(x.Id)] = Object.assign({ i }, g); });
+          });
         });
       } catch(e){}
 
@@ -20744,22 +20754,29 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
           const bConfirmed = isConfirmed(b);
           const bNotTaken  = isNotTaken(b);
 
+          const _gs809 = _brk807[String(b.Id)] || null; // Build 809: a taken / not-taken break of 2+ slots is one card too
           if(bConfirmed){
             rowClass = 'confirmed';
-            centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>`;
-            { const ri = _runInfo[String(b.Id)]; // Build 456: run line + gaps toggle on the run's first slot
-              if(ri && ri.n >= 2 && ri.i === 0 && ri.allConf){
-                const credit = ri.gaps ? gapsGivenCredit(ri.n) : 0; const mins = _runMinutes(ri.n, ri.gaps);
-                centerHtml += `<div style="font-size:.72rem;color:var(--muted);margin-top:3px">run of ${ri.n} · ${mins} min${credit ? ` · counts as ${ri.n + credit}` : ''}`
-                  + ` <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 7px;font-size:.68rem;margin-left:6px${ri.gaps ? ';background:var(--green-lt);border-color:var(--green)' : ''}" onclick="toggleGapsGiven(${ri.firstId})">${ri.gaps ? '✓ gaps given' : '+ gaps'}</button></div>`;
-              } else if(ri && ri.n >= 2 && ri.i > 0 && ri.gaps){ centerHtml += `<span style="font-size:.68rem;color:var(--muted);margin-left:6px">(gaps given)</span>`; }
+            if(_gs809 && _gs809.i > 0){ centerHtml = ''; actionHtml = ''; } // a later row of a taken break: the time, nothing else
+            else {
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>${_gs809 ? `<span class="runpill774">${_gs809.n * 15} min</span>` : ''}`;
+              { const ri = _runInfo[String(b.Id)]; // Build 456: the gaps toggle on the break's first row (809: no "run of" line — the pill carries the length)
+                if(ri && ri.n >= 2 && ri.i === 0 && ri.allConf){
+                  const credit = ri.gaps ? gapsGivenCredit(ri.n) : 0;
+                  centerHtml += ` <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 7px;font-size:.68rem;margin-left:6px;vertical-align:middle${ri.gaps ? ';background:var(--green-lt);border-color:var(--green)' : ''}" onclick="toggleGapsGiven(${ri.firstId})">${ri.gaps ? `✓ gaps given · counts as ${ri.n + credit}` : '+ gaps'}</button>`;
+                }
+              }
+              actionHtml = `<span style="font-size:.75rem;color:var(--green);font-weight:600;margin-right:6px">✓ Taken</span>
+                <button class="btn btn-ghost btn-sm" onclick="${_gs809 ? `undoBreak809('${b.Id}')` : `undoBreakStatus(${b.Id})`}">Undo</button>`;
             }
-            actionHtml = `<span style="font-size:.75rem;color:var(--green);font-weight:600;margin-right:6px">✓ Taken</span>
-              <button class="btn btn-ghost btn-sm" onclick="undoBreakStatus(${b.Id})">Undo</button>`;
           } else if(bNotTaken){
-            centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>`;
-            actionHtml = `<span style="font-size:.75rem;color:var(--muted);font-weight:600;background:var(--bg);border:1px solid var(--border);padding:2px 7px;border-radius:5px;margin-right:6px">✗ Not Taken</span>
-              <button class="btn btn-ghost btn-sm" onclick="undoBreakStatus(${b.Id})">Undo</button>`;
+            if(_gs809 && _gs809.i > 0){ centerHtml = ''; actionHtml = ''; extraStyle = 'background:var(--bg);border-color:#9ca3af;'; }
+            else {
+              if(_gs809) extraStyle = 'background:var(--bg);border-color:#9ca3af;';
+              centerHtml = `<span class="filled">${formatNurse(b.NurseName)}</span>${_gs809 ? `<span class="runpill774">${_gs809.n * 15} min</span>` : ''}`;
+              actionHtml = `<span style="font-size:.75rem;color:var(--muted);font-weight:600;background:var(--bg);border:1px solid var(--border);padding:2px 7px;border-radius:5px;margin-right:6px">✗ Not Taken</span>
+                <button class="btn btn-ghost btn-sm" onclick="${_gs809 ? `undoBreak809('${b.Id}')` : `undoBreakStatus(${b.Id})`}">Undo</button>`;
+            }
           } else {
             // Pending — staging buttons
             const stagedAction = staged ? staged.action : null;
@@ -20957,7 +20974,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         // own column / before the time → "own column between time and name"): the unit badge is the row's second column, so the
         // colours run in one straight stripe and the names start on one line. A claimed row shows the break's unit, an open or
         // pre-shift slot its rotation unit; the BN's own break, blocked slots and off-window rows leave the column empty.
-        const _gRow807 = (b && !isOwnBreak && !_isOffWindow && !isConfirmed(b) && !isNotTaken(b)) ? (_brk807[String(b.Id)] || null) : null; // Build 807
+        const _gRow807 = (b && !isOwnBreak && !_isOffWindow) ? (_brk807[String(b.Id)] || null) : null; // Build 807 · 809: every state
         const _gCls807 = _gRow807 ? ` brk807${_gRow807.i === 0 ? ' brk807-first' : ' brk807-rest'}${_gRow807.i === _gRow807.n - 1 ? ' brk807-last' : ''}` : '';
         const _rowUnit779 = (isOwnBreak || isHardBlocked || _isOffWindow || (_gRow807 && _gRow807.i > 0)) ? '' : (b ? b.Unit : rotationUnit);
         const _ub779 = _rowUnit779 ? _unitBadge777(_rowUnit779) : '';
