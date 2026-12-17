@@ -2870,7 +2870,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-833'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-834'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -8068,10 +8068,20 @@ async function applyDefaultToShift(name, date, shift, defaultSlots, force=false,
   //
   // `force=true` overrides this preservation (used by explicit user-initiated
   // "Reset this shift to default" / "Reset ALL upcoming shifts" actions).
-  const existing = (preloads && preloads.bookings)
+  let existing = (preloads && preloads.bookings)
     ? preloads.bookings.filter(b => b.NurseName === name && isBNBreak(b))
     : await spGet(LISTS.bookings,
         `NurseName eq '${esc(name)}' and SlotDate ge '${date}' and SlotDate le '${date}T23' and ShiftType eq '${shift}' and IsBNBreak eq 1`);
+  // 834 (sim S5: Mark Available at 16:35 never brought 1935/1955 back — the 0955 break already taken made this exit
+  // "preserve-existing"): force === 'ahead' is the returning nurse's seed — only breaks still AHEAD count as existing, the
+  // past ones are history and stay, and only the template times still ahead are laid.
+  if(force === 'ahead'){
+    const _ahead834 = existing.filter(b => _slotIsAhead(date, b.SlotTime, shift));
+    if(_ahead834.length){ console.info('[applyTrace] EXIT preserve-ahead (834) —', name, date, shift, '· ahead:', _ahead834.length); await recalculateRotation(name, date, shift, asOf, preloads); return; }
+    existing = []; // nothing ahead to wipe; the past rows stay
+    defaultSlots = (defaultSlots || []).filter(t => _slotIsAhead(date, t, shift));
+    if(!defaultSlots.length){ await recalculateRotation(name, date, shift, asOf, preloads); return; }
+  }
 
   if(existing.length && !force){
     console.info('[applyTrace] EXIT preserve-existing —', name, date, shift, '· existing:', existing.length, '· source:', (preloads && preloads.bookings) ? 'preload' : 'fetch');
@@ -9842,8 +9852,10 @@ async function _loadSlotsCore(silent=false, opts={}){
     const futureRotSlots = [...unitRotationSlots].filter(s => {
       if(shiftIsActive && isPast(s, shift)) return false;
       if(shift === 'Day' && toMin(s) >= SLOT_CUTOFF_DAY) return false; // past Day staff window
+      if(latestBNEnd !== null && sortKey(s, shift) >= latestBNEnd) return false; // 834: after the last declared end there is nothing left to claim — the banner says "had Break Relief until …"
       return true;
     });
+    const _rotBeforeEnd834 = latestBNEnd !== null ? new Set([...unitRotationSlots].filter(s => sortKey(s, shift) < latestBNEnd)) : unitRotationSlots; // 834: the "until" the done line names
     const useRotation = hasAnyRotation && unitRotationSlots.size > 0;
     const unitDoneForShift = shiftIsActive && hasAnyRotation && unitRotationSlots.size > 0 && futureRotSlots.length === 0;
 
@@ -9875,7 +9887,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     // If this unit's rotation slots are all past, show no slots — unit is done for this shift
     let _done705 = false;
     if(unitDoneForShift){ // 700: one line, in the banner (was: green "has a Break Nurse!" + "coverage … is complete" in the list)
-      const _lastRot = _sgLastClaimable707(unitRotationSlots, shift); // 707: the last slot THIS view could claim
+      const _lastRot = _sgLastClaimable707(_rotBeforeEnd834, shift); // 707: the last slot THIS view could claim · 834: before the declared end
       _sgDone700(banner, meta, list, shift, _lastRot);
       _done705 = true; // 705: carry on — the claimed breaks behind us still render, under the history fold (no live rows can follow: every rotation slot is past)
     }
@@ -9902,7 +9914,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     if(!future.length){
       if(silent){ loader.style.display='none'; return; }
       if(hasAnyRotation){ // 700: the shift is complete — the banner says so, once
-        const _lastRot = _sgLastClaimable707(unitRotationSlots, shift); // 707: the last slot THIS view could claim
+        const _lastRot = _sgLastClaimable707(_rotBeforeEnd834, shift); // 707: the last slot THIS view could claim · 834: before the declared end
         _sgDone700(banner, meta, list, shift, _lastRot);
         loader.style.display='none';
         return;
@@ -10094,7 +10106,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       } else if(booking){
         // Build 563: a row made FOR this nurse (transfer / the BN's + Log) carries no code — it isn't hers to manage here
         const _kl = !LOCK_RE.test(parseNurse(booking.NurseName).key); // Build 564: shown to everyone; a pre-Vocera 5-digit key counts as keyless too
-        const _klBN = _st.disp || _slotBNMap[slot] || _klBN776(booking); // 776: an off-rotation row names the BN from the stamp
+        const _klBN = _rowBN834(booking, _st.disp || _slotBNMap[slot]); // 776: an off-rotation row names the BN from the stamp · 834: the stamp first
         nameCellHtml = _kl ? `${formatNurse(booking.NurseName)} <span style="color:var(--muted);font-size:.78rem">· Call ${escHTML(_klBN)} to cancel or transfer</span>` : formatNurse(booking.NurseName);
       } else {
         // Build 758 (the clean look): an open row is just the time and the button; a locked-by-window row is just the time (the
@@ -10523,6 +10535,10 @@ function _klBN776(b){
   try { if(b && b.CoveredBy) return bnVoceraName(b.CoveredBy); } catch(e){} // the Vocera name, as every Sign Up row shows it (564)
   return (typeof _hdrMain758 === 'string' && _hdrMain758) || 'the break nurse';
 }
+function _rowBN834(b, streamDisp){ // 834: a claim handed to another nurse (My hours, Hand off, Transfer) carries her stamp — the note names HER, whatever stream the slot sits in
+  try { if(b && b.CoveredBy) return bnVoceraName(b.CoveredBy); } catch(e){}
+  return streamDisp || _klBN776(b);
+}
 function _paintRuns774(){
   const list = document.getElementById('slotsList'); if(!list) return;
   const rows = [...list.querySelectorAll('.slot-row[data-slot]')];
@@ -10943,7 +10959,7 @@ function _renderSingleSlotRow(slot){
     nameCell = 'SUBMIT selection below'; // Build 760
   } else if(booking){
     const _klM = !LOCK_RE.test(parseNurse(booking.NurseName).key); // Build 591: the mirror paints the 563/564 note too
-    nameCell = _klM ? `${formatNurse(booking.NurseName)} <span style="color:var(--muted);font-size:.78rem">· Call ${escHTML(_st.disp || _klBN776(booking))} to cancel or transfer</span>` : formatNurse(booking.NurseName);
+    nameCell = _klM ? `${formatNurse(booking.NurseName)} <span style="color:var(--muted);font-size:.78rem">· Call ${escHTML(_rowBN834(booking, _st.disp))} to cancel or transfer</span>` : formatNurse(booking.NurseName); // 834
   } else {
     // Build 287 rider: the mirror used to label plain 'Available' while the
     // core showed 'Available · BN' — surgical repaints dropped the name.
@@ -11993,7 +12009,7 @@ function renderOtherSlotsFromCache(){
         // standard row — a row made FOR this nurse (transfer / the BN's + Log)
         // carries no code and isn't hers to manage here; the BN does it in My Shift.
         const _kl = !LOCK_RE.test(parseNurse(booking.NurseName).key);
-        const _klBN = st.disp || (armShift === 'Day' ? activeDayBN : activeNocBN) || _klBN776(b);
+        const _klBN = _rowBN834(b, st.disp || (armShift === 'Day' ? activeDayBN : activeNocBN)); // 834
         const _nameCell = _kl ? `${formatNurse(booking.NurseName)} <span style="color:var(--muted);font-size:.78rem">· Call ${escHTML(_klBN)} to cancel or transfer</span>` : formatNurse(booking.NurseName);
         return `<div class="slot-row taken" data-slot-key="${keyAttr}" data-bn="${escHTML(st.raw)}" style="display:grid;gap:10px;align-items:center;padding:10px 14px;border-radius:10px;border:1px solid var(--border);margin-bottom:6px;background:var(--bg)">
         <div class="slot-time" style="color:var(--muted)">${fmt12(time)}</div>
@@ -13340,7 +13356,7 @@ async function reactivateBN({ bnName, dt, shift, schedId, endedAt, self }){
   // both; saveRotation keeps the elapsed slots. Absorbers are unchanged (their seed path already recomputes).
   const _started679 = dt === shiftDate(shift) && staffWindowOpen(shift); // applyDefaultToShift's own started-shift test
   const _tpl679 = getDefaultTemplate(bnName, shift) || [];
-  const _rebuild655 = async (nm, returning = false) => { try { const d = getDefaultTemplate(nm, shift); if(d && d.length > 0){ await applyDefaultToShift(nm, dt, shift, d); if(returning && _started679) await recalculateRotation(nm, dt, shift); } else await recalculateRotation(nm, dt, shift); } catch(e){ _rb655.push(firstName(nm)); console.warn('[reactivateBN] rotation rebuild failed for', nm, e && e.message); } };
+  const _rebuild655 = async (nm, returning = false) => { try { const d = getDefaultTemplate(nm, shift); if(d && d.length > 0){ await applyDefaultToShift(nm, dt, shift, d, returning ? 'ahead' : false); if(returning && _started679) await recalculateRotation(nm, dt, shift); } else await recalculateRotation(nm, dt, shift); } catch(e){ _rb655.push(firstName(nm)); console.warn('[reactivateBN] rotation rebuild failed for', nm, e && e.message); } };
   const _rbNote655 = () => _rb655.length ? ` Rotation not rebuilt for ${_rb655.join(', ')} — ↺ Recalculate rotations (grid footer).` : '';
   // Build 680: the note names the breaks the outage took (bnOutBreaks_*, written by processBNUnavailability) and only the
   // template times still ahead; the key is cleared once read.
@@ -14962,6 +14978,7 @@ async function _loadSummaryInner(mySeq, ctx){
         const rot = loadRotation(s.BreakNurseName, dateForRot, shiftForRot);
         if(!rot) return;
         Object.entries(rot).forEach(([slot, u]) => {
+          if(!bnThereAt833(s, s.BreakNurseName, dateForRot, shiftForRot, slot)) return; // 834: outside the nurse's hours the rotation is not coverage
           const key = `${u}|${String(slot).padStart(4,'0')}`;
           // First active BN whose rotation assigns this slot to this unit wins
           if(!targetBN[key]){
