@@ -2870,7 +2870,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-835'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-836'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -18731,7 +18731,7 @@ async function _loadBNViewCore(){
   // paints it) and the nurse's rows load once per name
   { const r = document.getElementById('bnShiftRow829'); if(r) r.style.display = ''; }
   renderBNShiftPill();
-  _bnCalLoad829(name);
+  _bnCalLoad829(name, null, true); // 836: every pick reads the rows again
 
   // Show default schedule section
   const defWrap = document.getElementById('bnDefaultWrap');
@@ -18826,11 +18826,12 @@ async function _loadBNViewCore(){
 // ── 829: the nurse's own calendar (replaces the date input + onBNDateChange) ──────────────────────────────────────
 let _bnCal829 = { name: '', from: '', rows: [], ym: null, anchor: '', gen: 0 }; // rows: this nurse's schedule from `from` on · ym: viewed month · anchor: the BNS.date the month was last opened on
 function _bnCalYM829(ds){ const d = new Date(ds + 'T12:00:00'); return { y: d.getFullYear(), m: d.getMonth() }; }
-async function _bnCalLoad829(name, floorYM){ // one read per name: rows from the 1st of the month before the viewed one onward (nav further back reads again with an earlier floor)
+async function _bnCalLoad829(name, floorYM, force){ // one read per name: rows from the 1st of the month before the viewed one onward (nav further back reads again with an earlier floor) · 836: force = the schedule moved, read again
   const ym = floorYM || _bnCalYM829(BNS.date || today());
   let fy = ym.y, fm = ym.m - 1; if(fm < 0){ fm = 11; fy--; }
-  const from = `${fy}-${String(fm + 1).padStart(2, '0')}-01`;
-  if(_bnCal829.name === name && _bnCal829.from && _bnCal829.from <= from) return;
+  let from = `${fy}-${String(fm + 1).padStart(2, '0')}-01`;
+  if(!force && _bnCal829.name === name && _bnCal829.from && _bnCal829.from <= from) return;
+  if(force && _bnCal829.name === name && _bnCal829.from && _bnCal829.from < from) from = _bnCal829.from; // keep the range already browsed
   const gen = ++_bnCal829.gen;
   let rows = [];
   try { rows = await spGet(LISTS.schedule, `BreakNurseName eq '${esc(name)}' and ShiftDate ge '${from}'`); }
@@ -20244,6 +20245,10 @@ async function silentRefreshProdLog(){
       return;
     }
   } catch(e){ /* fail-open */ }
+  // 836 (Tomas, Dec 17 3:36 PM: a partial scheduled for Deepi on the 18th — "her partial isn't shown" on the who-card): the
+  // calendar's rows were read once per name (829); a schedule write after that never reached it. The schedule half of this
+  // revision is the signal — when it moves, the nurse's month is read again.
+  try { const _schRev836 = _plRevNow ? _plRevNow.split('|')[1] : ''; if(_schRev836 && _schRev836 !== _bnCal829.schRev){ _bnCal829.schRev = _schRev836; if(BNS.name) _bnCalLoad829(BNS.name, null, true); } } catch(e){}
   if(_plRevNow) _prodLogLastRev = _plRevNow;
 
   try {
