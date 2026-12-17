@@ -1948,6 +1948,11 @@ function refreshSlotCardIfChanged(){
   if(body.offsetParent && body.contains(document.activeElement)) return; // being edited right now
   initSlotCard();
 }
+// Build 826: the ⭐ My Normal Break Times grid follows a slot-windows save or reset on THIS device (804 covered the other devices
+// through the tick) — the same guard: only when it has no unsaved stars
+function _repaintDefaultGrid826(){
+  try { const g = document.getElementById('bnDefaultGrid'); if(g && g.innerHTML && typeof BNS !== 'undefined' && BNS.name && !BNS._defaultDirty) loadDefaultGrid(BNS.defaultShift || 'Day'); } catch(e){}
+}
 async function saveSlotCfg(btn){
   const msg = document.getElementById('slotCfgMsg');
   const cfg = _slotCardDraftAll();
@@ -1963,6 +1968,7 @@ async function saveSlotCfg(btn){
       toast('✓ Slot windows saved — rotations dealt from now on use the new windows. ↻ Re-deal upcoming applies the new windows to the week.');
       try { if(S.unit) loadSlots(true); } catch(e){}
       try { if(typeof BNS !== 'undefined' && BNS.name) loadBNConfirm(); } catch(e){}
+      _repaintDefaultGrid826(); // 826 (Tomas, Dec 17 4:18 AM: "does my normal break times update after changes to slot windows are saved") — on the saving device too
     } else toast('✓ Saved (no change)');
   } catch(e){
     toast(`Slot windows NOT saved (${(e && e.message) || 'network error'}) — kept on this device, will retry; the sheet still has the previous windows.`, true);
@@ -1971,7 +1977,7 @@ async function saveSlotCfg(btn){
 async function resetSlotCfg(btn){
   if(!(await customConfirm('Back to the built-in slot windows (Day 08:35–20:15, Noc 20:35–08:15; Early 4 · Prime 24 · Late 5; blocks of 4)?', 'Reset', 'Keep'))) return;
   const old = btn ? btn.textContent : ''; if(btn){ btn.disabled = true; btn.textContent = 'Resetting…'; }
-  try { await syncedLS.delete('slotConfig'); initSlotCard(); toast('✓ Slot windows reset to the defaults'); try { if(S.unit) loadSlots(true); } catch(e){} }
+  try { await syncedLS.delete('slotConfig'); initSlotCard(); toast('✓ Slot windows reset to the defaults'); try { if(S.unit) loadSlots(true); } catch(e){} _repaintDefaultGrid826(); }
   catch(e){ toast(`Not reset (${(e && e.message) || 'network error'})`, true); }
   finally { if(btn){ btn.disabled = false; btn.textContent = old; } }
 }
@@ -2818,7 +2824,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-825'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-826'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
