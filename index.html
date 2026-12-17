@@ -299,6 +299,23 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
      laptop/desktop; no-op on phones (card is narrower than the cap). The
      header shares the cap so the ‹ › arrows align with the grid edges. */
   .cal-hd,.cal-grid,.cal-caption{max-width:420px;margin-left:auto;margin-right:auto}
+  /* 829/830: the Breakers "who + when" card — one centred column: the name, the shift pill, the nurse's month (wider, bigger cells) */
+  .bnwho829{display:flex;flex-direction:column;align-items:center;gap:16px}
+  .bnwho829-top{width:100%;max-width:440px;text-align:center}
+  .bnwho829 #bnContextTag{text-align:center}
+  .bnwho829-cal{width:100%;max-width:560px;min-width:0}
+  .bnwho829-cal .cal-hd,.bnwho829-cal .cal-grid,.bnwho829-cal .cal-caption{max-width:none}
+  .bnwho829-cal .cal-grid{gap:5px}
+  .bnwho829-cal .cal-cell{font-size:1.02rem;border-radius:10px}
+  .bnwho829-cal .cal-cell.cov .cal-dot{width:5px;height:5px;bottom:7px}
+  .bnwho829-cal .cal-dh{font-size:.74rem;padding-bottom:7px}
+  .bnwho829-cal .cal-title{font-size:1.08rem}
+  .bnwho829-cal .cal-title .cal-sub{font-size:.8rem}
+  .bnwho829-cal .cal-nav{width:36px;height:36px;font-size:1.15rem}
+  .bnwho829-cal .cal-caption{text-align:center;font-size:.82rem}
+  .bnwho829-cal .cal-cell.cov{cursor:pointer}
+  .bnwho829-cal .cal-cell .cal-dot.two829-a{transform:translateX(-5px)}
+  .bnwho829-cal .cal-cell .cal-dot.two829-b{transform:translateX(5px)}
 /* Build 343: iPhone armor — no focus-zoom (16px inputs on small screens),
    no pull-to-refresh mid-shift, no landscape font inflation. */
 html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
@@ -542,37 +559,47 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
   <!-- Breakers panel — no gate needed, portal handles auth -->
   <div id="bnPanel">
 
-    <!-- Name selector -->
-    <div class="card">
-      <div class="card-label">Select Your Name</div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-        <select id="bnNameSelect" aria-label="Your name" style="flex:1" onchange="loadBNView()">
-          <option value="">— Select name —</option>
-        </select>
+    <!-- 829 (Tomas, Dec 17 11:30 AM: "combine these into 1 card, Name on the left and then a calendar feature similar to the
+         sign up calendar but instead it indicates the shifts the selected BN is scheduled, default to the current or next
+         shift"): ONE card. Left: the name picker, then the shift pill + Switch and the 454 context line. Right (below on a
+         phone): the nurse's own month — Sign Up's coverage-calendar cells, Day amber / Noc blue, a dot per scheduled shift,
+         the selected shift ringed. A tapped day IS the date picker (it goes to that day's scheduled shift, the door
+         onBNDateChange used to be); the native date input is gone. The month opens on the current-or-next shift the load
+         already resolves.
+         830 (Tomas, 11:44: "drop it entirely. Place 'Select Your Name' centered and above the calendar and center the calendar.
+         Can make larger to be proportionate to the card space"): Switch is gone (a day scheduled both ways flips on a second
+         tap; an unscheduled shift has no log to show anyway), the pill is the read-only "on" line under the name, everything
+         centred in one column, the calendar wider with bigger cells. -->
+    <div class="card" id="bnWhoCard829">
+      <div class="bnwho829">
+        <div class="bnwho829-top">
+          <div class="card-label" style="text-align:center">Select Your Name</div>
+          <select id="bnNameSelect" aria-label="Your name" style="width:100%;text-align:center" onchange="loadBNView()">
+            <option value="">— Select name —</option>
+          </select>
+          <!-- Build 557 (Tomas): on a phone the log card's "Finding next scheduled shift…" sits below the fold, and the first
+               selection showed nothing at all — this line lives under the picker and clears when the log paints -->
+          <div id="bnNameStatus" style="display:none;margin-top:8px;font-size:.8rem;color:var(--muted);align-items:center;justify-content:center;gap:8px"><span class="spinner" style="width:14px;height:14px;flex:none"></span><span id="bnNameStatusText"></span></div>
+          <div id="bnShiftRow829" style="display:none">
+            <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <div id="bnShiftPill"></div>
+            </div>
+          </div>
+        </div>
+        <div class="bnwho829-cal" id="bnCalWrap829" style="display:none">
+          <div class="cal-hd">
+            <button type="button" class="cal-nav" onclick="bnCalNav829(-1)" aria-label="Previous month">&#8249;</button>
+            <div class="cal-title" id="bnCalTitle829"></div>
+            <button type="button" class="cal-nav" onclick="bnCalNav829(1)" aria-label="Next month">&#8250;</button>
+          </div>
+          <div class="cal-grid" id="bnCalGrid829"></div>
+          <div class="cal-caption" id="bnCalCaption829"></div>
+        </div>
       </div>
-      <!-- Build 557 (Tomas): on a phone the log card's "Finding next scheduled shift…" sits below the fold, and the first
-           selection showed nothing at all — this line lives under the picker and clears when the log paints -->
-      <div id="bnNameStatus" style="display:none;margin-top:8px;font-size:.8rem;color:var(--muted);align-items:center;gap:8px"><span class="spinner" style="width:14px;height:14px;flex:none"></span><span id="bnNameStatusText"></span></div>
-
     </div>
 
     <!-- My Default Schedule -->
     <div id="bnShiftWrap" style="display:none">
-      <div class="card">
-        <div class="row">
-          <div class="field">
-            <label for="bnDate">Date</label>
-            <input type="date" id="bnDate" onchange="onBNDateChange()"/>
-          </div>
-          <div class="field">
-            <label>Your Shift</label>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <div id="bnShiftPill"></div>
-              <button class="btn btn-ghost btn-sm" onclick="flipBNShift()">Switch</button>
-            </div>
-          </div>
-        </div>
-      </div>
 
       <!-- Confirm staff breaks -->
       <div id="bnConfirmWrap" style="display:none">
@@ -2824,7 +2851,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-828'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-830'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -18451,7 +18478,8 @@ function _bnSignOut(){
   BNS.name = ''; BNS.shift = null; BNS.date = ''; BNS.defaultShift = null; BNS.contextNext = false; BNS.contextNone = false;
   _prodLogResetShiftState();
   _bnStatus(null);
-  ['bnShiftWrap', 'bnConfirmWrap', 'bnDefaultWrap'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+  ['bnShiftWrap', 'bnConfirmWrap', 'bnDefaultWrap', 'bnShiftRow829', 'bnCalWrap829'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+  _bnCal829 = { name: '', from: '', rows: [], ym: null, anchor: '', gen: _bnCal829.gen + 1 }; // 829: the calendar forgets the nurse too
   const cl = document.getElementById('bnConfirmList'); if(cl) cl.innerHTML = '';
   try { localStorage.removeItem('bnNamePref'); } catch(e){}
 }
@@ -18520,10 +18548,11 @@ async function _loadBNViewCore(){
   // Clear Productivity Log state so stale expand/copy-last doesn't leak across BN/shift changes.
   _prodLogResetShiftState();
 
-  // Set date picker to shift start date (handles Noc shifts that started yesterday)
-  const dp = document.getElementById('bnDate');
-  if (dp) dp.value = BNS.date;
+  // 829: the native date input is gone — the calendar on the card is the date picker; its month follows BNS.date (renderBNShiftPill
+  // paints it) and the nurse's rows load once per name
+  { const r = document.getElementById('bnShiftRow829'); if(r) r.style.display = ''; }
   renderBNShiftPill();
+  _bnCalLoad829(name);
 
   // Show default schedule section
   const defWrap = document.getElementById('bnDefaultWrap');
@@ -18595,12 +18624,9 @@ async function _loadBNViewCore(){
             // queries (`ShiftDate ge '2026-05-15T00:00:00'`) and the date
             // input which expects 'YYYY-MM-DD'.
             if(_myGen !== _bnViewGen) return; // Build 280: a newer flight owns BNS — this scan's jump is stale
-            const _prevDate = BNS.date;
             BNS.date  = future[0].ShiftDate.slice(0,10);
             BNS.shift = future[0].ShiftType;
-            const dp = document.getElementById('bnDate');
-            if(dp) dp.value = BNS.date;
-            renderBNShiftPill();
+            renderBNShiftPill(); // 829: the calendar re-anchors to the jumped-to month
           }
         }
       }
@@ -18618,31 +18644,89 @@ async function _loadBNViewCore(){
 
 
 
-let _bnDateSeq = 0; // Build 511: a slow read for a date you already left must not set the shift
-async function onBNDateChange(){
-  const dp = document.getElementById('bnDate');
-  if (!dp || !dp.value) return;
-  const _prevDate = BNS.date;
-  BNS.date = dp.value;
-  // Build 102 diagnostic: catch manual date-picker changes vs programmatic
-  // Build 511: auto-detect the shift from the SHEET (archive retirement, reader 2 of 5 — the archive froze on
-  // Sep 12, so this fell back to the default for every later date). The nurse's row on that date decides.
-  const seq = ++_bnDateSeq;
-  try {
-    if(BNS.name){
-      const rows = await spGet(LISTS.schedule, `ShiftDate ge '${BNS.date}' and ShiftDate le '${BNS.date}T23' and BreakNurseName eq '${esc(BNS.name)}'`);
-      if(seq !== _bnDateSeq) return;
-      const row = rows.find(r => r.Status !== 'inactive' && String(r.IsSupplemental) !== '1') || rows[0];
-      if(row && (row.ShiftType === 'Day' || row.ShiftType === 'Noc') && row.ShiftType !== BNS.shift){ BNS.shift = row.ShiftType; renderBNShiftPill(); }
-    }
-  } catch(e){ console.warn('[portal] shift auto-detect read failed:', e && e.message); }
+// ── 829: the nurse's own calendar (replaces the date input + onBNDateChange) ──────────────────────────────────────
+let _bnCal829 = { name: '', from: '', rows: [], ym: null, anchor: '', gen: 0 }; // rows: this nurse's schedule from `from` on · ym: viewed month · anchor: the BNS.date the month was last opened on
+function _bnCalYM829(ds){ const d = new Date(ds + 'T12:00:00'); return { y: d.getFullYear(), m: d.getMonth() }; }
+async function _bnCalLoad829(name, floorYM){ // one read per name: rows from the 1st of the month before the viewed one onward (nav further back reads again with an earlier floor)
+  const ym = floorYM || _bnCalYM829(BNS.date || today());
+  let fy = ym.y, fm = ym.m - 1; if(fm < 0){ fm = 11; fy--; }
+  const from = `${fy}-${String(fm + 1).padStart(2, '0')}-01`;
+  if(_bnCal829.name === name && _bnCal829.from && _bnCal829.from <= from) return;
+  const gen = ++_bnCal829.gen;
+  let rows = [];
+  try { rows = await spGet(LISTS.schedule, `BreakNurseName eq '${esc(name)}' and ShiftDate ge '${from}'`); }
+  catch(e){ console.warn('[portal] calendar read failed:', e && e.message); return; }
+  if(gen !== _bnCal829.gen || BNS.name !== name) return;
+  _bnCal829.name = name; _bnCal829.from = from; _bnCal829.rows = rows || [];
+  renderBNCal829();
+}
+function _bnCalDays829(){ // date → Set of shifts this nurse is scheduled (active rows; a supplemental row is the same shift)
+  const map = {};
+  if(_bnCal829.name !== BNS.name) return map;
+  _bnCal829.rows.forEach(r => {
+    if(r.Status === 'inactive') return;
+    const sh = r.ShiftType; if(sh !== 'Day' && sh !== 'Noc') return;
+    const d = String(r.ShiftDate || '').slice(0, 10); if(!d) return;
+    (map[d] = map[d] || new Set()).add(sh);
+  });
+  return map;
+}
+function bnCalNav829(delta){
+  if(!_bnCal829.ym) return;
+  let { y, m } = _bnCal829.ym; m += delta; if(m < 0){ m = 11; y--; } else if(m > 11){ m = 0; y++; }
+  _bnCal829.ym = { y, m };
+  renderBNCal829();
+  if(BNS.name){ const first = `${y}-${String(m + 1).padStart(2, '0')}-01`; if(!_bnCal829.from || first < _bnCal829.from) _bnCalLoad829(BNS.name, { y, m }); }
+}
+function bnCalPick829(ds){ // the date picker: a tapped day goes to its scheduled shift; a day with both shifts flips between them on a second tap
+  if(!BNS.name) return;
+  const set = _bnCalDays829()[ds]; if(!set) return;
+  const shift = (set.size === 2 && BNS.date === ds) ? (BNS.shift === 'Day' ? 'Noc' : 'Day') : (set.has(BNS.shift) ? BNS.shift : [...set][0]);
+  if(BNS.date === ds && BNS.shift === shift) return;
+  BNS.date = ds;
+  if(BNS.shift !== shift) BNS.shift = shift;
+  _prodLogResetShiftState();
+  renderBNShiftPill();
   loadBNConfirm(true); // Build 281: navigation door — scroll to NOW
-  // Start background polling so cross-device updates (other devices changing
-  // bnDefault, bnStart, bookings, schedule) propagate within ~10s while
-  // this BN is signed in. Without this call here, polling would only start
-  // when the user *switches to* the bn subtab — meaning a sign-in performed
-  // while already on the subtab leaves polling dormant until the next switch.
   startProdLogPolling();
+}
+function renderBNCal829(){
+  const wrap = document.getElementById('bnCalWrap829'); if(!wrap) return;
+  if(!BNS.name){ wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  if(!_bnCal829.ym || _bnCal829.anchor !== BNS.date){ _bnCal829.ym = _bnCalYM829(BNS.date || today()); _bnCal829.anchor = BNS.date; } // the month follows the shift the view is on; ‹ › browse without moving it
+  const { y, m } = _bnCal829.ym;
+  const days = _bnCalDays829(), todayStr = today(), home = shiftDate(BNS.shift || 'Day');
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const monPrefix = `${y}-${String(m + 1).padStart(2, '0')}`;
+  const startDow = new Date(y, m, 1).getDay(), daysInMonth = new Date(y, m + 1, 0).getDate();
+  const title = document.getElementById('bnCalTitle829');
+  if(title) title.innerHTML = `${months[m]} ${y}<span class="cal-sub">${escHTML(bnDisplayName(BNS.name))} · scheduled shifts</span>`;
+  const accent = sh => sh === 'Noc' ? '--cal-accent:#3b6cb7;--cal-accent-lt:#eaf0fb' : '--cal-accent:#d97706;--cal-accent-lt:#fef3e2';
+  let html = ['S','M','T','W','T','F','S'].map(d => `<div class="cal-dh">${d}</div>`).join('');
+  for(let i = 0; i < startDow; i++) html += `<div class="cal-cell out"></div>`;
+  for(let day = 1; day <= daysInMonth; day++){
+    const ds = `${monPrefix}-${String(day).padStart(2, '0')}`;
+    const set = days[ds]; const cls = ['cal-cell']; let style = '', dots = '';
+    if(set){
+      cls.push('cov'); if(ds < todayStr && ds !== home) cls.push('covpast');
+      const sh = (ds === BNS.date && set.has(BNS.shift)) ? BNS.shift : (set.has('Day') ? 'Day' : 'Noc'); // the cell wears the viewed shift's colour; both scheduled → two dots
+      style = accent(sh);
+      const list = [...set].sort();
+      dots = list.map((x, i) => `<span class="cal-dot${list.length > 1 ? (i ? ' two829-b' : ' two829-a') : ''}" style="background:${x === 'Noc' ? '#3b6cb7' : '#d97706'}"></span>`).join('');
+    } else if(ds < todayStr) cls.push('past');
+    if(ds === home) cls.push('today');
+    if(ds === BNS.date) cls.push('sel');
+    html += `<div class="${cls.join(' ')}"${style ? ` style="${style}"` : ''}${set ? ` onclick="bnCalPick829('${ds}')"` : ''}>${day}${dots}</div>`;
+  }
+  const grid = document.getElementById('bnCalGrid829'); if(grid) grid.innerHTML = html;
+  const cap = document.getElementById('bnCalCaption829');
+  if(cap){
+    if(_bnCal829.name !== BNS.name) cap.textContent = 'Loading the schedule…';
+    else if(BNS.date && !(days[BNS.date] && days[BNS.date].has(BNS.shift))){ const d = new Date(BNS.date + 'T12:00:00'); cap.textContent = `Not scheduled ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]} ${months[d.getMonth()].slice(0, 3)} ${d.getDate()} · ${BNS.shift}`; }
+    else if(!Object.keys(days).some(d => d.startsWith(monPrefix))) cap.textContent = 'No shifts scheduled this month.';
+    else cap.textContent = '';
+  }
 }
 
 // renderBNShiftPill defined below
@@ -18666,6 +18750,7 @@ function renderBNShiftPill(){
   let tag = document.getElementById('bnContextTag');
   if(!tag){ tag = document.createElement('div'); tag.id = 'bnContextTag'; tag.style.cssText = 'font-size:.78rem;color:var(--muted);margin-top:6px;width:100%'; if(p.parentElement) p.parentElement.appendChild(tag); }
   tag.textContent = BNS.contextNext ? `Next scheduled shift for ${bnDisplayName(BNS.name || '')}` : (BNS.contextNone ? `${bnDisplayName(BNS.name || '')} has no upcoming shift — showing the current one` : '');
+  renderBNCal829(); // 829: the calendar is the pill's companion — every context change paints both
 }
 
 // updateCoverageBanner removed — banner rendering inlined into loadSlots
@@ -20338,7 +20423,6 @@ function _bnPaintHalfNote(){
   hn.style.display = 'flex';
 }
 function _bnViewHalf(shift, date){ // one tap: the other half's pill and date, then the navigation door
-  const dp = document.getElementById('bnDate'); if(dp) dp.value = date;
   BNS.date = date;
   if(BNS.shift !== shift){ BNS.shift = shift; _prodLogResetShiftState(); }
   renderBNShiftPill();
@@ -20449,7 +20533,7 @@ async function loadBNConfirm(_scrollToNow = false){ // Build 281: NOW-scroll is 
     // SUBMISSIONS also take the full-load path and were yanking the view to
     // NOW mid-work — the 8xxx handlers even carry scrollY-restore
     // workarounds fighting this. The real line is NAVIGATION vs everything
-    // else: only the three doors (loadBNView, onBNDateChange, flipBNShift)
+    // else: only the three doors (loadBNView, bnCalPick829 — 829, was onBNDateChange — flipBNShift)
     // pass _scrollToNow=true; submissions, re-renders, and the refresher's
     // full-load fallback default to still.
     if(_scrollToNow) setTimeout(() => {
