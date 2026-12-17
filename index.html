@@ -491,10 +491,11 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
 
   <!-- Build 452 (Tomas): the Coverage tab is a LIVE board — the shift(s) with an open claim
        window (both during the 7:30–8:30 overlaps). Date/shift live behind "Look Back". -->
-  <div class="card" style="padding:12px 16px">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+  <div class="card" style="padding:12px 16px"> <!-- 824 (Tomas, Dec 17 2:58 AM: "clean this up by centering") · 825 (3:02 AM: "make 'Live claims' a button like Look Back for symmetry keeping the shift and date in between"): two buttons, the board's shift · date between them; the one that's showing is filled -->
+    <div style="display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap">
+      <button type="button" class="btn btn-ghost btn-sm" id="summLiveBtn" onclick="setSummLive(true)">🟢 Live claims</button>
       <div id="summLiveLabel" style="font-weight:700;font-size:.95rem"></div>
-      <button type="button" class="btn btn-ghost btn-sm" id="summLookBackBtn" onclick="toggleSummLookBack()">🕘 Look Back</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="summLookBackBtn" onclick="setSummLive(false)">🕘 Look Back</button>
     </div>
     <div class="row" id="summLookBack" style="display:none;margin-top:10px">
       <div class="field">
@@ -515,13 +516,13 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
        top-aligned (they were centered against each other, so the dropdown floated at mid-height of the unit rows) and
        the unit block takes the width so the wing rows span the column instead of stopping short of it. -->
   <div class="card" style="padding:14px 16px">
-    <div style="display:flex;align-items:flex-start;gap:12px 20px;flex-wrap:wrap">
+    <div style="display:flex;align-items:flex-start;justify-content:center;gap:12px 20px;flex-wrap:wrap">
       <div style="flex:1 1 420px;min-width:0">
-        <div class="card-label" style="margin-bottom:6px">Filter by Unit</div>
+        <div class="card-label" style="margin-bottom:6px;text-align:center">Filter by Unit</div>
         <div id="summFilter"></div>
       </div>
-      <div style="flex:0 0 auto">
-        <div class="card-label" style="margin-bottom:6px">Filter by Break Nurse</div>
+      <div style="flex:0 0 auto;text-align:center">
+        <div class="card-label" style="margin-bottom:6px;text-align:center">Filter by Break Nurse</div>
         <select id="summBNFilter" aria-label="Break nurse filter" onchange="loadSummary()" style="font-size:.8rem;padding:6px 8px;min-width:180px">
           <option value="All">All Break Nurses</option>
         </select>
@@ -2817,7 +2818,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-823'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-825'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -14545,13 +14546,22 @@ function _summLiveShifts(){
   if(!out.length){ const sh = detectShift(); out.push({ shift: sh, dt: shiftDate(sh) }); } // dead zones fall back to the BN clock
   return out;
 }
-function toggleSummLookBack(){
-  const box = document.getElementById('summLookBack'), btn = document.getElementById('summLookBackBtn');
-  const open = box.style.display === 'none';
-  box.style.display = open ? '' : 'none'; S.summLive = !open;
-  if(btn) btn.textContent = open ? '⟵ Live' : '🕘 Look Back';
-  if(open){ const dp = document.getElementById('summDate'); if(dp && !dp.value) dp.value = shiftDate(S.summShift || 'Day'); }
+function toggleSummLookBack(){ setSummLive(!(S.summLive === false) ? false : true); } // kept for any caller; 825 routes through setSummLive
+// Build 825: the pair of buttons — the one showing is filled; Look Back opens the date/shift pickers, Live claims closes them
+function setSummLive(live){
+  const box = document.getElementById('summLookBack');
+  S.summLive = !!live;
+  if(box) box.style.display = live ? 'none' : '';
+  if(!live){ const dp = document.getElementById('summDate'); if(dp && !dp.value) dp.value = shiftDate(S.summShift || 'Day'); }
+  _paintSummBtns825();
   loadSummary();
+}
+function _paintSummBtns825(){
+  const live = S.summLive !== false;
+  const on = 'background:var(--teal);color:#fff;border-color:var(--teal)', off = '';
+  const a = document.getElementById('summLiveBtn'), b = document.getElementById('summLookBackBtn');
+  if(a) a.style.cssText = live ? on : off;
+  if(b) b.style.cssText = live ? off : on;
 }
 function loadSummary(){
   const mySeq = ++_summaryRenderSeq;
@@ -14560,14 +14570,16 @@ function loadSummary(){
   if(live){
     const shifts = _summLiveShifts();
     const fmt = x => `${x.shift === 'Day' ? '☀️ Day' : '🌙 Noc'} · ${_fmtDayShort(x.dt)}`;
-    if(label) label.textContent = 'Live claims · ' + shifts.map(fmt).join('  +  ');
+    if(label) label.textContent = shifts.map(fmt).join('  +  '); // 825: the shift · date alone — "Live claims" is the button beside it
+    _paintSummBtns825();
     _summaryLoadChain = _summaryLoadChain.then(() => _loadSummaryInner(mySeq, { dt: shifts[0].dt, shift: shifts[0].shift, elId: 'summList', heading: shifts[1] ? fmt(shifts[0]) : '' })).catch(()=>{});
     if(shifts[1]){
       if(el2) el2.style.display = '';
       _summaryLoadChain = _summaryLoadChain.then(() => _loadSummaryInner(mySeq, { dt: shifts[1].dt, shift: shifts[1].shift, elId: 'summList2', heading: fmt(shifts[1]) })).catch(()=>{});
     } else if(el2){ el2.style.display = 'none'; el2.innerHTML = ''; delete _summCov.summList2; }
   } else {
-    if(label) label.textContent = 'Look Back';
+    if(label){ const d = document.getElementById('summDate'); label.textContent = `${S.summShift === 'Noc' ? '🌙 Noc' : '☀️ Day'} · ${d && d.value ? _fmtDayShort(d.value) : '…'}`; } // 825: the picked shift · date between the buttons
+    _paintSummBtns825();
     if(el2){ el2.style.display = 'none'; el2.innerHTML = ''; } delete _summCov.summList2;
     _summaryLoadChain = _summaryLoadChain.then(() => _loadSummaryInner(mySeq)).catch(()=>{});
   }
@@ -14609,7 +14621,8 @@ async function _summBoardersHtml735(dt, shift, scheds, bnBreaks, unit, oppScheds
     const who = [...byName.entries()].map(([n, bs]) => `${escHTML(n)} ${escHTML(bs.join(' · '))}`).join(' / ');
     parts.push(`<div style="margin-top:2px"><strong style="color:var(--text)">${escHTML(unitLabel708(u))}</strong> — ${who}</div>`);
   }
-  return `<div class="summ-boarders" style="margin:8px 0 10px;font-size:.82rem;color:var(--muted)"><div style="font-weight:700;color:var(--text)">Boarders</div>${parts.join('')}</div>`;
+  if(!parts.length) return ''; // 824 (Tomas, Dec 17 2:58 AM: "why does it say boarders"): an open, assigned area with no blocks this shift drew the heading alone
+  return `<div class="summ-boarders" style="margin:8px 0 10px;font-size:.82rem;color:var(--muted);text-align:center"><div style="font-weight:700;color:var(--text)">Boarders</div>${parts.join('')}</div>`;
 }
 function _decorateSummFilter(){
   const sf = document.getElementById('summFilter'); if(!sf) return;
@@ -14633,7 +14646,7 @@ async function _loadSummaryInner(mySeq, ctx){
   const unit=S.summUnit;
   const bnFilter = document.getElementById('summBNFilter')?.value || 'All';
   const el=document.getElementById(ctx && ctx.elId ? ctx.elId : 'summList');
-  const _heading = ctx && ctx.heading ? `<div style="font-weight:700;font-size:.9rem;margin:14px 0 6px">${ctx.heading}</div>` : '';
+  const _heading = ctx && ctx.heading ? `<div style="font-weight:700;font-size:.9rem;margin:14px 0 6px;text-align:center">${ctx.heading}</div>` : ''; // 824: centred
   // Build 443 (Tomas): entering the tab fires loadSummary twice (the tab switch and
   // the unlock/auto-shift path); the chain serializes them, but each repaint
   // blanked the list to a spinner, so the tab visibly "loads again." Show the
@@ -14645,7 +14658,7 @@ async function _loadSummaryInner(mySeq, ctx){
   if(!el.firstElementChild || el.querySelector('.spinner') || el.dataset.ctx !== _ctxKey) el.innerHTML='<div class="empty"><div class="spinner"></div></div>';
   // Build 475: lock the controls only for a context CHANGE (Look Back, a new date/shift), not for
   // the 10-second poll — the poll dimmed the button a fifth of the time.
-  const _lockEls = (el.dataset.ctx !== _ctxKey || !el.firstElementChild) ? ['summLookBackBtn','summDate','sDay','sNoc'].map(id => document.getElementById(id)).filter(Boolean) : [];
+  const _lockEls = (el.dataset.ctx !== _ctxKey || !el.firstElementChild) ? ['summLiveBtn','summLookBackBtn','summDate','sDay','sNoc'].map(id => document.getElementById(id)).filter(Boolean) : []; // 825: both buttons
   _lockEls.forEach(x => { x.style.pointerEvents = 'none'; x.style.opacity = '.55'; });
   el.dataset.ctx = _ctxKey;
   const _unlock = () => _lockEls.forEach(x => { x.style.pointerEvents = ''; x.style.opacity = ''; });
@@ -14859,7 +14872,7 @@ async function _loadSummaryInner(mySeq, ctx){
     staffBookings.sort((a,b)=>sortKey(a.SlotTime,shift)-sortKey(b.SlotTime,shift));
     bnOwnBreaks.sort((a,b)=>sortKey(a.SlotTime,shift)-sortKey(b.SlotTime,shift));
 
-    let html=`<div class="info-bar"><span>${staffBookings.length} staff break${staffBookings.length!==1?'s':''} &nbsp;·&nbsp; ${bnOwnBreaks.length} BN break${bnOwnBreaks.length!==1?'s':''} blocked</span></div>` + _boardersHtml; // Build 735
+    let html=`<div class="info-bar" style="justify-content:center"><span>${staffBookings.length} staff break${staffBookings.length!==1?'s':''} &nbsp;·&nbsp; ${bnOwnBreaks.length} BN break${bnOwnBreaks.length!==1?'s':''} blocked</span></div>` + _boardersHtml; // 824: centred // Build 735
 
     // Combine staff bookings and BN own breaks into one chronological list.
     // Each row keeps its visual treatment: white background + BN attribution
