@@ -2824,7 +2824,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-826'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-827'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10023,7 +10023,9 @@ async function _loadSlotsCore(silent=false, opts={}){
         const _dispBN = _st.disp || _slotBNMap[slot] || '';
         const _covTxt = (_hdrBNs758 > 1 && _dispBN && _dispBN !== _hdrMain758) ? `<span style="color:var(--muted)">covered by ${escHTML(_dispBN)}</span>` : '';
         const _join758 = (a, b) => a && b ? `${a} · ${b}` : (a || b);
-        nameCellHtml = canClaim ? _covTxt : (lockReason === openLabel ? _covTxt : _join758(lockReason, _covTxt));
+        // 827 (the sign-up video on a 390-px screen: "Enter name + code above" wrapped to five lines beside the three chips): a row that
+        // waits only for the name shows its chips alone — the name card's hint says it, and a chip tap without a name toasts it
+        nameCellHtml = canClaim ? _covTxt : ((lockReason === openLabel || lockReason === 'Enter name + code above') ? _covTxt : _join758(lockReason, _covTxt));
       }
       // Action cell — owned slots route through the new picker; others unchanged
       let actionHtml = '';
@@ -10858,7 +10860,7 @@ function _renderSingleSlotRow(slot){
     // Build 567: the lock texts carry "covered by" too — the full render had it since 565, this repaint didn't, so
     // typing a 2-character code flipped "Enter name + code · covered by Anna Canoy" to a bare "Enter name + code".
     const _covTxt = ((_slotRenderCache.hdrBNs || 1) > 1 && _st.disp && _st.disp !== (_slotRenderCache.hdrMain || '')) ? `<span style="color:var(--muted)">covered by ${escHTML(_st.disp)}</span>` : ''; // Build 758: only a coverer other than the shift's own BN
-    nameCell = canClaim ? _covTxt : (lockReason === openLabel ? _covTxt : (lockReason && _covTxt ? `${lockReason} · ${_covTxt}` : (lockReason || _covTxt)));
+    nameCell = canClaim ? _covTxt : ((lockReason === openLabel || lockReason === 'Enter name + code above') ? _covTxt : (lockReason && _covTxt ? `${lockReason} · ${_covTxt}` : (lockReason || _covTxt))); // 827: chips alone while the name is missing
   }
   // Action cell — depends on staging state
   const slotIsPast = isPast(slot, shift);
