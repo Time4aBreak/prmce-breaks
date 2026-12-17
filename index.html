@@ -2870,7 +2870,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-834'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-835'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7365,14 +7365,16 @@ function _sgClearView712(){
   _sgCards697(false);
   const cal = document.getElementById('coverageCalCard'); if(cal) cal.style.display = 'none';
 }
+function _sgDoneBanner835(banner, shift, lastSlot){ // 835: the line alone — the done state and the done-but-claims-remain state share it
+  if(!banner) return;
+  banner.style.display = 'block';
+  banner.style.background = 'var(--bg-alt,#f5f5f5)';
+  banner.style.borderColor = 'var(--border)';
+  banner.style.color = 'var(--muted)';
+  banner.innerHTML = `😒 <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> ${lastSlot ? `had Break Relief until ${fmt12(lastSlot)}` : 'has no Break Relief'}`;
+}
 function _sgDone700(banner, meta, list, shift, lastSlot){
-  if(banner){
-    banner.style.display = 'block';
-    banner.style.background = 'var(--bg-alt,#f5f5f5)';
-    banner.style.borderColor = 'var(--border)';
-    banner.style.color = 'var(--muted)';
-    banner.innerHTML = `😒 <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> ${lastSlot ? `had Break Relief until ${fmt12(lastSlot)}` : 'has no Break Relief'}`;
-  }
+  _sgDoneBanner835(banner, shift, lastSlot);
   if(meta) meta.textContent = '';
   if(list){ list.innerHTML = ''; try { delete list.dataset.lastHtml; } catch(e){} }
   _sgCards697(false);
@@ -9857,7 +9859,14 @@ async function _loadSlotsCore(silent=false, opts={}){
     });
     const _rotBeforeEnd834 = latestBNEnd !== null ? new Set([...unitRotationSlots].filter(s => sortKey(s, shift) < latestBNEnd)) : unitRotationSlots; // 834: the "until" the done line names
     const useRotation = hasAnyRotation && unitRotationSlots.size > 0;
-    const unitDoneForShift = shiftIsActive && hasAnyRotation && unitRotationSlots.size > 0 && futureRotSlots.length === 0;
+    // 835 (W4 live, Dec 17 3:03 PM — Deepi's End 1615 on 6A: the done line came up at once, rightly, but it cleared the list and
+    // hid the name card, so Nurse F's 1635/1655 claims — Ashley's now — were invisible on 6A and unmanageable): "done" needs
+    // no future staff claim left on the unit. With claims behind the end, the banner still says done and the claimed rows
+    // and the name card stay (775: every future claim on the unit is listed, whoever holds it).
+    const _futureClaims835 = bookings.some(b => isStaffBooking(b) && String(b.IsCancelled) !== '1' && !(shiftIsActive && isPast(normSlot(b.SlotTime), shift)));
+    const _noneLeft835 = shiftIsActive && hasAnyRotation && unitRotationSlots.size > 0 && futureRotSlots.length === 0;
+    const unitDoneForShift = _noneLeft835 && !_futureClaims835;
+    const _doneBanner835 = _noneLeft835 && _futureClaims835;
 
     const _pastDay822 = !!(_calSelectedDate && dt < staffShiftDate(S.shift)); // 822: a past day is the record — its open slots are gone like any past open slot
     const future = allSlots.filter(s => {
@@ -10163,6 +10172,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     // Silent DOM update — only re-render if content changed
     updateNameExtLock();
     if(_done705) _sgHistOnly705(); else _sgCards697(true); // 697: slots on screen → both cards up (a quiet pass that found coverage too) · 705: done → the history fold alone
+    if(_doneBanner835) _sgDoneBanner835(banner, shift, _sgLastClaimable707(_rotBeforeEnd834, shift)); // 835: nothing left to claim, claims remain — the honest line over the listed rows
     if(list.dataset.lastHtml !== html){
       list.innerHTML = html;
       list.dataset.lastHtml = html;
