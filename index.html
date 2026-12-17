@@ -273,6 +273,12 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
   .bn-slot-grid{grid-template-columns:repeat(auto-fill,minmax(68px,1fr)) !important}
   .bn-confirm-row{grid-template-columns:minmax(3.1em,max-content) minmax(44px,auto) 1fr !important;gap:6px !important} /* 779: time · unit · name · 787: the time column in em (was 72px) */
   .bn-confirm-actions{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+  /* 837 (Tomas, Dec 17 3:48 PM, the log on a phone: "it looks jumbled"): an open row is ONE line — time · unit · + Log · + My Break
+     at the right; the "— Unclaimed —" word goes (the buttons say it). Claimed rows keep their second line, with tighter buttons. */
+  .bn-confirm-row.uncl837{grid-template-columns:minmax(3.1em,max-content) minmax(44px,auto) 1fr auto !important}
+  .bn-confirm-row.uncl837 > div:nth-child(3){display:none}
+  .bn-confirm-row.uncl837 .bn-confirm-actions{grid-column:auto;flex-wrap:nowrap;justify-content:flex-end}
+  .bn-confirm-actions .btn{padding:7px 10px !important;font-size:.8rem !important;white-space:nowrap}
   .bn-card-hd{flex-wrap:wrap !important;gap:6px !important}
   .bn-apply-all{font-size:.75rem !important;padding:7px 10px !important;white-space:normal !important;text-align:center}
   .bn-default-slot{font-size:.72rem !important;padding:5px 2px !important}
@@ -2870,7 +2876,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-836'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-837'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -21298,7 +21304,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               centerHtml = `<span style="color:var(--teal-dk);font-weight:600">queued · ☕ My break</span>`;
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageAddBreak('${slot}','${esc(rotationUnit || '')}')" style="color:var(--muted)">↺ Undo</button>`;
             } else {
-              rowClass = '';
+              rowClass = 'uncl837'; // 837: an open row — on a phone it stays one line (time · unit · the two buttons; the word "Unclaimed" is what the buttons say)
               // Build 738 (Tomas): nobody can claim a boarder slot from Sign Up — the nurse rounds the area — so the word is not "Unclaimed"
               centerHtml = rotationUnit && isBoarderUnit(rotationUnit)
                 ? `<span style="color:var(--muted);font-size:.82rem">— Boarders —</span>`
