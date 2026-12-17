@@ -2870,7 +2870,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-831'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-833'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -6106,6 +6106,7 @@ async function promptBookingDecisions({ removedUnitsWithBookings, outgoingBN, da
     s.Status !== 'inactive' &&
     String(s.IsSupplemental) !== '1'
   );
+  try { await warmBNStartTimes(activeBNs.map(r => ({ name: r.BreakNurseName, date: String(r.ShiftDate || '').slice(0, 10), shift: r.ShiftType }))); } catch(e){} // 833: the candidates' declared hours, cross-device
   // Build 482 (Tomas): the claims under decision are what's being placed, not existing load —
   // a receiver who already holds the unit (double cover) was blocked by the very claims
   // being handed to her ("isn't available for this run").
@@ -8043,6 +8044,11 @@ async function applyDefaultToShift(name, date, shift, defaultSlots, force=false,
       : await spGet(LISTS.schedule, `ShiftDate ge '${date}' and ShiftDate le '${date}T23' and ShiftType eq '${shift}' and BreakNurseName eq '${esc(name)}'`);
     _winRow619 = _rs619.find(r => String(r.IsSupplemental) !== '1' && (r.Status || '') !== 'inactive') || {};
   } catch(e){ /* no window known — seed the whole template, as before */ }
+  { // 833: the declared start/end narrow the seed the way the row's window does (Set to My Normal Breaks after "leaving at 1635" lays nothing after 1635)
+    const _all833 = (defaultSlots || []).length;
+    defaultSlots = (defaultSlots || []).filter(t => bnThereAt833(null, name, date, shift, t));
+    if(defaultSlots.length !== _all833) console.info('[applyTrace] 833 declared-hours filter —', name, date, shift, `· ${_all833} → ${defaultSlots.length}`);
+  }
   if(_winRow619.StartTime && Number(_winRow619.Hours) > 0){
     const _all = (defaultSlots || []).length;
     defaultSlots = (defaultSlots || []).filter(t => _inWindow(t, shift, _winRow619.StartTime, _winRow619.Hours));
@@ -8526,6 +8532,23 @@ function _fillFreedText663(res){
 // window. Outside = still ahead in time and not within [start, start + hours) — constrainedRotation's test, the one the
 // 608/616/617 claim checks use. Past rows are history and stay. Every door that narrows a window drops them (Edit card,
 // grid Save All, My Shift's declared start), and the template never seeds them (applyDefaultToShift).
+// 833 (Tomas, Dec 17 1:36 PM: "look for other places in the app that may have a gap now"): ONE answer to "is this nurse there at
+// this slot" — the scheduled partial window (row StartTime + Hours) narrowed by the declared start (bnStart_) and end (bnEnd_).
+// Used by the absorption/transfer/hand-off eligibility (a candidate is free only inside her hours), the template seed (no
+// break outside them) and Sign Up's overlap rows (the other shift's nurse has to be there too). Fails open: no row, no keys →
+// the whole shift.
+function bnHoursKeys833(row, name, date, shift){
+  let sK = -Infinity, eK = Infinity;
+  if(row && row.StartTime && Number(row.Hours) > 0 && Number(row.Hours) < 12){
+    const st = String(row.StartTime).replace(/\D/g, '').padStart(4, '0');
+    if(/^\d{4}$/.test(st)){ sK = sortKey(st, shift); eK = sK + Math.round(Number(row.Hours) * 60); }
+  }
+  const ds = syncedLS.get(`bnStart_${name}_${date}_${shift}`), de = syncedLS.get(`bnEnd_${name}_${date}_${shift}`);
+  if(ds && /^\d{4}$/.test(String(ds))) sK = Math.max(sK, sortKey(String(ds), shift));
+  if(de && /^\d{4}$/.test(String(de))) eK = Math.min(eK, sortKey(String(de), shift));
+  return { sK, eK };
+}
+function bnThereAt833(row, name, date, shift, hhmm){ const { sK, eK } = bnHoursKeys833(row, name, date, shift); const k = sortKey(normSlot(hhmm), shift); return k >= sK && k < eK; }
 function _inWindow(hhmm, shift, startTime, hours){
   const st = String(startTime || '').replace(/\D/g, '').padStart(4, '0'), h = Number(hours || 0);
   if(!/^\d{4}$/.test(st) || !(h > 0) || h >= 12) return true; // no window = a full shift
@@ -9784,6 +9807,11 @@ async function _loadSlotsCore(silent=false, opts={}){
     const bnEndKeys = {};
     covering.forEach(c => { const v = syncedLS.get(`bnEnd_${c.BreakNurseName}_${c.ShiftDate || dt}_${c.ShiftType}`); if(v) bnEndKeys[c.BreakNurseName] = sortKey(v, shift); });
     const latestBNEnd = (Object.keys(bnEndKeys).length && Object.keys(bnEndKeys).length >= covering.length) ? Math.max(...Object.values(bnEndKeys)) : null;
+    // 833: the overlap rows are the OTHER shift's nurse's — her declared end gates them (a Day nurse gone at 1635 is not there for the evening overlap)
+    const oppEndKeys = {};
+    oppCovering.forEach(c => { const v = syncedLS.get(`bnEnd_${c.BreakNurseName}_${String(c.ShiftDate || oppSchedDt).slice(0, 10)}_${c.ShiftType}`); if(v) oppEndKeys[c.BreakNurseName] = sortKey(v, c.ShiftType); });
+    const latestOppEnd = (Object.keys(oppEndKeys).length && Object.keys(oppEndKeys).length >= oppCovering.length) ? Math.max(...Object.values(oppEndKeys)) : null;
+    const oppShift833 = shift === 'Day' ? 'Noc' : 'Day';
 
     // shiftIsActive: viewed dt+shift is currently in progress (slot
     // time-of-day comparisons via isPast are meaningful).
@@ -9838,6 +9866,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       if(_isOverlap && hasOppRotation && !oppRotationSlots.has(s)) return false; // overlap slots respect Day BN rotation
       if(earliestBNStart !== null && sortKey(s, shift) < earliestBNStart) return false;
       if(latestBNEnd !== null && !isOverlapSlot(s, shift) && sortKey(s, shift) >= latestBNEnd) return false; // 831: nobody left on the unit after the last declared end (the overlap rows belong to the other shift's BN)
+      if(latestOppEnd !== null && isOverlapSlot(s, shift) && sortKey(s, oppShift833) >= latestOppEnd) return false; // 833: the other shift's nurse has left
       return true;
     });
 
@@ -13060,6 +13089,7 @@ This is a future shift. Coverage on ${firstName(bnName)}'s units will be reduced
   }
 
   // Show the editable choice modal and return its plan.
+  try { await warmBNStartTimes(sameWingBNs.map(r => ({ name: r.BreakNurseName, date: String(r.ShiftDate || '').slice(0, 10), shift: r.ShiftType }))); } catch(e){} // 833
   return await promptAbsorptionChoice(bnName, uncovered, sameWingBNs, { allBookings, allScheds, shift });
 }
 
@@ -13414,8 +13444,13 @@ function populateBNStartTimeSlots(){
   const elE = document.getElementById('bnEndTime');
   if(elE){
     const savedE = syncedLS.get(getBNEndKey()) || '';
-    const offE = (savedE && !slots.includes(savedE)) ? `<option value="${savedE}" selected>${fmt12(savedE)}</option>` : '';
-    elE.innerHTML = '<option value="">— shift end —</option>' + offE + slots.map(s => `<option value="${s}"${s===savedE?' selected':''}>${fmt12(s)}</option>`).join('');
+    // 832: a scheduled partial (StartTime + Hours on the row) already ends early — the default says so, and only the slots
+    // inside the scheduled window are offered (an end past the scheduled end would be an inert lie, 337's rule mirrored)
+    const _se = window._bnSchedEnd || '', _ss = window._bnSchedStart || '';
+    const inWin = s => (!_ss || sortKey(s, shift) > sortKey(_ss, shift)) && (!_se || sortKey(s, shift) < sortKey(_se, shift));
+    const slotsE = slots.filter(inWin);
+    const offE = (savedE && !slotsE.includes(savedE)) ? `<option value="${savedE}" selected>${fmt12(savedE)}</option>` : '';
+    elE.innerHTML = `<option value="">${_se ? `— ${fmt12(_se)} (scheduled) —` : '— shift end —'}</option>` + offE + slotsE.map(s => `<option value="${s}"${s===savedE?' selected':''}>${fmt12(s)}</option>`).join('');
   }
 }
 
@@ -13429,7 +13464,7 @@ async function autoDeclareScheduledStart(preRows){ // Build 687: loadBNConfirm p
     // Build 337: the scheduled start caches on EVERY load — the expansion
     // guard in onBNStartTimeChange needs it even (especially) when a
     // declaration already exists.
-    window._bnSchedStart = '';
+    window._bnSchedStart = ''; window._bnSchedEnd = ''; // 832: the scheduled partial's end too
     // Build 629 (Tomas, Nov 19 4:19 AM: "a spinner every few seconds"): a shift that has ENDED has nothing to declare.
     // restoreBNStartTimeUI evicts an expired bnStart_ key on every load; declaring it again here and reloading the log
     // evicted it again — a loop of one BNState write + two reads per cycle for as long as a past partial was on screen
@@ -13442,6 +13477,8 @@ async function autoDeclareScheduledStart(preRows){ // Build 687: loadBNConfirm p
     const hr = Number(mine.Hours) || 0;
     if(!/^\d{4}$/.test(st) || hr <= 0 || hr >= 12) return;
     window._bnSchedStart = st;
+    window._bnSchedEnd = addMinHHMM(st, Math.round(hr * 60)); // 832
+    populateBNStartTimeSlots(); // 832: the End select's default names the scheduled end as soon as it is known
     if(syncedLS.get(getBNStartKey())) return;
     if(window._bnStartClearedThisSession) return;
     await syncedLS.set(getBNStartKey(), st);
@@ -13555,6 +13592,8 @@ async function onBNEndTimeChange(){
   if(val){
     const _start = syncedLS.get(getBNStartKey()) || '';
     if(_start && sortKey(val, _sh) <= sortKey(_start, _sh)){ _restore(); showAlert(`The end time must be after the start time (${fmt12(_start)}).`); return; }
+    const _se = window._bnSchedEnd || ''; // 832: 337's rule for the other edge — a declaration can only narrow the scheduled window
+    if(/^\d{4}$/.test(_se) && sortKey(val, _sh) >= sortKey(_se, _sh)){ _restore(); showAlert(`The selected end time is after the scheduled end time at ${fmt12(_se)}. Please Manually Edit the hours in the 🕐 Schedule tab.`); return; }
     showBusy(`Checking for claims after ${fmt12(val)}…`);
     let _scheds, _bk;
     try { [_scheds, _bk] = await spBatchGet([
@@ -13809,8 +13848,9 @@ function buildAbsorptionContext(candidates, ctx){
   for(const bn of candidates){
     const bnName2 = bn.BreakNurseName;
     const busy = bnBusySlotTimes[bnName2];
+    const _dt833 = String(bn.ShiftDate || '').slice(0, 10); // 833: only inside her hours — a scheduled partial, a declared start or end
     bnFreeSlots[bnName2] = allShiftSlots.filter(s =>
-      !busy.has(s) && sortKey(s, shift) > nowKey(shift)
+      !busy.has(s) && sortKey(s, shift) > nowKey(shift) && (!_dt833 || bnThereAt833(bn, bnName2, _dt833, shift, s))
     );
   }
 
@@ -21503,6 +21543,7 @@ async function handOffClaim(id){
     const run = runWhole.filter(x => _slotIsAhead(String(x.SlotDate || '').slice(0, 10), x.SlotTime, shift));
     const stays = runWhole.filter(x => !run.includes(x));
     const runIds = new Set(run.map(x => String(x.Id)));
+    try { await warmBNStartTimes(cands.map(r => ({ name: r.BreakNurseName, date: String(r.ShiftDate || '').slice(0, 10), shift: r.ShiftType }))); } catch(e){} // 833
     const ctx = buildAbsorptionContext(cands, { allBookings: bookings.filter(x => !runIds.has(String(x.Id))), allScheds: scheds, shift });
     const elig = [...new Set(cands.map(r => r.BreakNurseName))].filter(bn => bnCanTakeRun(bn, run, ctx));
     if(!elig.length){ toast(`No break nurse on the ${wing} wing has ${fmt12(b.SlotTime)} free`, true); return; }
