@@ -2824,7 +2824,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-827'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-828'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10566,6 +10566,13 @@ function _paintLens795(){
     const cell = it.r.lastElementChild; if(cell) cell.innerHTML = `<div class="lens795">${html}</div>`;
   });
 }
+// ── Build 828 (Tomas, Dec 17 8:17 AM on live 826: "i selected 45 then tapped undo but the limit block persists" → A): the
+// before-unlock allowance lock ("Check back after 1030 to sign up for more break time") is a WHOLE-LIST state — the full render
+// locks every other open row once owned + staged claims reach the allowance — but a chip tap and the run card's Undo repaint
+// only the run's rows. So the lock appeared only when a poll re-rendered the list while the run was staged, and Undo then had
+// no way to lift it from the rows it never touched (0835 and the afternoon rows stayed grey). Now a stage or undo that flips
+// the allowance between "room left" and "used up" re-renders the list from the cache (instant, no fetch); the other rows grey
+// the moment the allowance is used and come back the moment Undo frees it. Unflipped stages/undos keep the per-row repaints.
 function stageRun795(btn){ // a length button: stage k consecutive slots from this row
   if(S.submitting) return;
   const t = String(btn.dataset.t || ''), k = Math.max(1, Math.min(3, Number(btn.dataset.k) || 1));
@@ -10576,10 +10583,11 @@ function stageRun795(btn){ // a length button: stage k consecutive slots from th
   const i = items.findIndex(it => it.t === t); if(i < 0 || !items[i].open) return;
   const run = [items[i].t];
   for(let p = i + 1; run.length < k && p < items.length && items[p].open && !items[p].multi && Math.abs(items[p].m - items[p - 1].m) === SLOT_IV; p++) run.push(items[p].t);
+  const _room828 = _remain795() > 0; // 828: room left before this pick
   _lensBusy795 = true;
   try { run.forEach(sl => { if(!S.pendingClaims.has(_claimKey(sl, null, bn))) togglePending(sl, null, bn); }); }
   finally { _lensBusy795 = false; }
-  _paintDecor774();
+  if(_room828 !== (_remain795() > 0)) renderSlotsFromCache(); else _paintDecor774(); // 828: the allowance flipped → every row's lock changes, not just the run's
 }
 function undoRun795(t){ // the staged card's Undo: the whole consecutive staged run around this slot comes off
   if(S.submitting) return;
@@ -10589,13 +10597,14 @@ function undoRun795(t){ // the staged card's Undo: the whole consecutive staged 
   while(lo - 1 >= 0 && items[lo - 1].pend && !items[lo - 1].multi && Math.abs(items[lo].m - items[lo - 1].m) === SLOT_IV) lo--;
   while(hi + 1 < items.length && items[hi + 1].pend && !items[hi + 1].multi && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
   const times = new Set(items.slice(lo, hi + 1).map(it => it.t));
+  const _room828 = _remain795() > 0; // 828: room left before the undo
   _lensBusy795 = true;
   try {
     [...S.pendingClaims].forEach(key => { const p = _parseClaimKey(key); if(p.shift === S.shift && times.has(p.time)) S.pendingClaims.delete(key); });
     updateSubmitBar();
     times.forEach(sl => _updateSlotRow(sl));
   } finally { _lensBusy795 = false; }
-  _paintDecor774();
+  if(_room828 !== (_remain795() > 0)) renderSlotsFromCache(); else _paintDecor774(); // 828: the allowance flipped → the other rows' "Check back after …" lock comes or goes with it
 }
 
 // ── Build 748 (Tomas, Dec 8: "What can we do to discourage staff from leaving single slot gaps … for instance, leaving 0915"):
