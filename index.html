@@ -393,10 +393,10 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
     <!-- Build 563/564: Vocera name + a 3-character code of your own; the words live inside the fields -->
     <div class="row">
       <div class="field">
-        <input type="text" id="nurseName" aria-label="Vocera name" placeholder="Vocera Name" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" oninput="onNameInput();clearExtOnNameChange()"/>
+        <input type="text" id="nurseName" aria-label="Vocera name" placeholder="Vocera Name" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" oninput="onNameInput();clearExtOnNameChange()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('nurseExt').focus();}"/> <!-- 819: Enter moves to the code -->
       </div>
       <div class="field" style="min-width:270px">
-        <input type="text" id="nurseExt" aria-label="3-character code" placeholder="Choose a 3 character code" maxlength="3" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" oninput="validateExt(this);onNameExtInput()"/>
+        <input type="text" id="nurseExt" aria-label="3-character code" placeholder="Choose a 3 character code" maxlength="3" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" oninput="validateExt(this);onNameExtInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"/> <!-- 819: Enter puts the keyboard away -->
       </div>
     </div>
     <div id="nameExtHint" style="display:none;text-align:center;font-size:.75rem;color:var(--day);margin-top:6px;font-weight:500">
@@ -2816,7 +2816,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-818'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-819'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -14383,8 +14383,20 @@ function onNameExtInput(){
   renderSlotsFromCache();
   // When ext is complete, also do a background refresh to catch race conditions
   const ext = document.getElementById('nurseExt').value.trim();
-  if(lockOk(ext)) loadSlots(true);
+  if(lockOk(ext)){
+    loadSlots(true);
+    // Build 819 (Tomas, Dec 16 7:50 PM: "after the code, can the keyboard go away when tapping enter or outside of the field"):
+    // the third character completes the code — the field lets go, so the phone's keyboard drops and the list is in view
+    const el = document.getElementById('nurseExt'); if(el && document.activeElement === el && document.getElementById('nurseName').value.trim()) setTimeout(() => { if(document.activeElement === el) el.blur(); }, 120);
+  }
 }
+// Build 819: a tap anywhere that isn't a field or a button puts the keyboard away (the name card's fields keep focus through
+// the per-keystroke repaint, so a tap on the list below didn't always blur them on the phone)
+document.addEventListener('pointerdown', e => {
+  const a = document.activeElement; if(!a || !(a.id === 'nurseName' || a.id === 'nurseExt')) return;
+  if(e.target.closest('input,textarea,select,button,[contenteditable]')) return;
+  a.blur();
+}, { passive: true });
 
 function clearExtOnNameChange(){
   // Clear ext whenever name is edited so stale ext doesn't persist for next nurse
