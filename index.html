@@ -2813,7 +2813,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-16-813'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-16-815'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9100,7 +9100,11 @@ async function _loadSlotsCore(silent=false, opts={}){
     });
     if(prev3CManual !== _3CManuallyAssigned) buildStaffUnitGrid();
     // For Noc staff, the relevant Day BN schedule is today (not the Noc shift start date yesterday)
-    const oppSchedDt = shift === 'Noc' ? today() : oppDt;
+    // Build 815 (Tomas, Dec 16 6:58 PM, viewing Tue 12/22 Noc on 7N: the 1855–1955 rows "covered by Anna Canoy" with chips, a 45
+    // staged): today() is right for the HOME date; on a preview it named today's Day BN for another day's evening and, worse,
+    // judged the Day window by today — open — so the overlap rows of a future day offered picks. On a preview the opp date is
+    // the viewed day's.
+    const oppSchedDt = shift === 'Noc' ? (dt === staffShiftDate('Noc') ? today() : dt) : oppDt;
     const oppScheds = allSchedsRaw.filter(s => s.ShiftDate.slice(0,10) === oppSchedDt && s.ShiftType === oppShift);
 
     const bookings = allBookingsRaw.filter(b => b.Unit === S.unit && isStaffBooking(b));
@@ -9940,6 +9944,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       // passed, so its rows offered + Select — and claimSlot writes on the HOME date, so a 6A claim made while viewing
       // yesterday (covered by Deepi) landed on today's 6A, which nobody covers.
       const _pastPreview = !!(_calSelectedDate && dt < staffShiftDate(S.shift));
+      const _futurePreview = !!(_calSelectedDate && dt > staffShiftDate(S.shift)); // Build 815: a day AHEAD is a preview too — nothing on it is claimable, whatever any window says
       const _winD = new Date(_winOpenMs);
       const openLabel = `Opens ${fmt12(`${String(_winD.getHours()).padStart(2,'0')}${String(_winD.getMinutes()).padStart(2,'0')}`)}`;
 
@@ -9947,6 +9952,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       let canClaim=false, lockReason='';
       if(!isTaken && !isMine){
         if(_pastPreview)                  { canClaim=false; lockReason='Past day'; } // Build 561
+        else if(_futurePreview)           { canClaim=false; lockReason=openLabel; } // Build 815
         else if(!shiftWindowOpen)         { canClaim=false; lockReason=openLabel; }
         else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason = _nameCardGated771() ? openLabel : 'Enter name + code above'; } // 771: no card to enter it in yet → a bare row
         else if(!canClaimMore)            { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; }
@@ -10436,7 +10442,7 @@ function _paintRuns774(){
     const it = { t, r, nurse, staged, m: sortKey(t, S.shift), multi: false, mine: r.classList.contains('mine'), hist: !!r.closest('#slotHistBody690') }; // 780: which side of the fold
     seen.set(t, it); items.push(it);
   });
-  let i = 0;
+  let i = 0; const _ctr814 = []; // 814: the cards to center, measured after the loop
   while(i < items.length){
     const a = items[i];
     if(!a.nurse || a.multi){ i++; continue; }
@@ -10467,15 +10473,18 @@ function _paintRuns774(){
       // this to look more pleasant by centering everything?"): when the rests show nothing (another nurse's run, or a staged
       // one — the owner's rests carry their time and Manage, so those stay), the head's time, name and action slide down to the
       // vertical middle of the card. The rows stay as they are underneath (the fold, the gaps, NOW all keep working).
-      if(!own){
-        const hp = cont > i ? cont : i; // the row that carries the name (790: the continuation head when the fold hides the real one)
-        let total = 0; for(let p = hp; p <= hi; p++) total += items[p].r.offsetHeight;
-        const headH = items[hp].r.offsetHeight, dy = Math.round((total - headH) / 2);
-        if(dy > 2) [items[hp].r.querySelector('.slot-time'), items[hp].r.querySelector('.slot-name'), items[hp].r.children[2]].forEach(el => { if(el){ el.classList.add('ctr813'); el.style.transform = `translateY(${dy}px)`; } });
-      }
+      // Build 814 (Tomas, 2:19 PM: "the grouped slots in a single block briefly spread and I can see white space in between"):
+      // measuring here forced a layout while the runs further down were still unmerged, and .slot-row's transition then
+      // animated their margins shut on every keystroke. The measuring moves to a second pass, after every class is in place.
+      if(!own) _ctr814.push({ hp: cont > i ? cont : i, hi }); // the row that carries the name (790: the continuation head when the fold hides the real one)
     }
     i = hi + 1;
   }
+  _ctr814.forEach(({ hp, hi }) => {
+    let total = 0; for(let p = hp; p <= hi; p++) total += items[p].r.offsetHeight;
+    const headH = items[hp].r.offsetHeight, dy = Math.round((total - headH) / 2);
+    if(dy > 2) [items[hp].r.querySelector('.slot-time'), items[hp].r.querySelector('.slot-name'), items[hp].r.children[2]].forEach(el => { if(el){ el.classList.add('ctr813'); el.style.transform = `translateY(${dy}px)`; } });
+  });
 }
 function _paintDecor774(){ _paintRuns774(); _paintLens795(); _paintGaps800(); }
 // Build 800: a row more than one slot after the visible row above it carries .gap800 (history rows count only when the fold is open;
@@ -10789,8 +10798,14 @@ function _renderSingleSlotRow(slot){
   const isPickerOpen     = isMine && S.pickerOpenFor === myBookingId;
   const transferData     = isTransferStaged ? S.pendingTransfers.get(myBookingId) : null;
   let canClaim = false, lockReason = '';
+  // Build 815: a tapped calendar day other than the home date is a preview (349) — nothing on it is claimable. 561 gated the
+  // past day in the full render only; this repaint (every keystroke) re-offered + Select on either side of today.
+  const _home815 = staffShiftDate(S.shift), _view815 = String(_slotRenderCache.viewDate || _home815);
+  const _pastPreview815 = !!(_calSelectedDate && _view815 < _home815), _futurePreview815 = !!(_calSelectedDate && _view815 > _home815);
   if(!isTaken && !isMine){
-    if(!shiftWindowOpen)               { canClaim=false; lockReason=openLabel; }
+    if(_pastPreview815)                { canClaim=false; lockReason='Past day'; } // Build 815 (561's rule, here too)
+    else if(_futurePreview815)         { canClaim=false; lockReason=openLabel; } // Build 815
+    else if(!shiftWindowOpen)          { canClaim=false; lockReason=openLabel; }
     else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason = _nameCardGated771() ? openLabel : 'Enter name + code above'; } // 771
     else if(!canClaimMore)             { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; }
     else                               { canClaim=true; }
