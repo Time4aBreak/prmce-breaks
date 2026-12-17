@@ -2817,7 +2817,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-821'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-822'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7344,8 +7344,11 @@ function updateNameCardVisibility(){
 const NAME_CARD_LEAD_MS_771 = 30 * 1000;
 function _nameCardGated771(){
   if(S.shift === 'Other' || !S.unit) return false;
+  if(_calSelectedDate && _calSelectedDate !== staffShiftDate(S.shift)) return true; // Build 822 (Tomas, Dec 17 2:27 AM: "the name and code fields should hide for past and future"): a preview has nothing to sign
   try { const sh = S.shift, dt = _rampShiftDate(sh), c = _rampCfg()[sh] || {}; return Date.now() < _rampOpenMs(sh, dt, c) - NAME_CARD_LEAD_MS_771; } catch(e){ return false; }
 }
+// Build 822: on a past day every slot is history — all of it goes under "Review Shift History", which opens by itself
+function _pastPreview822(){ try { return !!(_calSelectedDate && _calSelectedDate < staffShiftDate(S.shift)); } catch(e){ return false; } }
 // One place decides the card: `on` is what the render wants; the gate can only turn a wanted card off, and it marks the card
 // it hid (data-gated771) so the clock tick knows which hide is its own to undo — the 705 done-state hide is never touched.
 function _nameCardShow771(a, on){
@@ -8827,6 +8830,7 @@ function calPickDate(ds){
   const _after = _calSelectedDate || _home;
   renderCoverageCalendar();
   if(CAL_TAP_PREVIEW && _before !== _after){
+    S.histOpen690 = _after < _home; // 822: a past day opens "Review Shift History" by itself (every row is under it); a tap still folds it
     _slotLoadEpoch++;
     _setUnitButtonsLocked(true);
     loadSlots();
@@ -8835,6 +8839,7 @@ function calPickDate(ds){
 }
 function clearCalPreview(){
   _calSelectedDate = null;
+  S.histOpen690 = false; // 822: back to the live view, folded as usual
   renderCoverageCalendar();
   _slotLoadEpoch++;
   _setUnitButtonsLocked(true);
@@ -9757,8 +9762,9 @@ async function _loadSlotsCore(silent=false, opts={}){
     const useRotation = hasAnyRotation && unitRotationSlots.size > 0;
     const unitDoneForShift = shiftIsActive && hasAnyRotation && unitRotationSlots.size > 0 && futureRotSlots.length === 0;
 
+    const _pastDay822 = !!(_calSelectedDate && dt < staffShiftDate(S.shift)); // 822: a past day is the record — its open slots are gone like any past open slot
     const future = allSlots.filter(s => {
-      if(shiftIsActive && isPast(s, shift) && !bMap[s]) return false; // keep past claimed slots visible
+      if((_pastDay822 || (shiftIsActive && isPast(s, shift))) && !bMap[s]) return false; // keep past claimed slots visible
       if(getSlotTier(s, shift, dt) === 'hardBlocked') return false; // Build 681: the viewed date (huddle weekday, the DST night) — it read today's
       const slotMin = toMin(s);
       // Day staff cutoff: no slots at or after 6:30 PM
@@ -9964,7 +9970,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       }
 
       const isPending = S.pendingClaims.has(_claimKey(slot, null, _st.raw));
-      const isPastSlot = shiftIsActive && isPast(slot, shift);
+      const isPastSlot = _pastPreview || (shiftIsActive && isPast(slot, shift)); // 822: a past day is all history
       // Owned-slot staging state (only meaningful when isMine)
       const myBookingId      = isMine ? booking.Id : null;
       const isCancelStaged   = isMine && S.pendingCancels.has(myBookingId);
@@ -10272,9 +10278,10 @@ function renderSlotsFromCache(){
   // the two functions reintroduces the rapid-tap race.
   let html = '', hist = '';
   const { shift: _sh690, shiftIsActive: _act690 } = _slotRenderCache;
+  const _allHist822 = _pastPreview822(); // 822
   future.forEach(slot => {
     if(bnBreaks.has(slot)) return;
-    if(_act690 && isPast(slot, _sh690)) hist += _renderSingleSlotRow(slot); else html += _renderSingleSlotRow(slot); // Build 690
+    if(_allHist822 || (_act690 && isPast(slot, _sh690))) hist += _renderSingleSlotRow(slot); else html += _renderSingleSlotRow(slot); // Build 690 · 822
   });
   html = _histFold690(hist) + html; // Build 690
   list.innerHTML = html;
