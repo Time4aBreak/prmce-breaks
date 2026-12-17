@@ -299,6 +299,16 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
      laptop/desktop; no-op on phones (card is narrower than the cap). The
      header shares the cap so the ‹ › arrows align with the grid edges. */
   .cal-hd,.cal-grid,.cal-caption{max-width:420px;margin-left:auto;margin-right:auto}
+  /* 831: the Productivity Log header — equal buttons in a centred grid; My hours as a centred pair of selects */
+  .prodlog-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:760px;margin-left:auto;margin-right:auto}
+  @media (min-width:640px){ .prodlog-action-row{grid-template-columns:repeat(4,minmax(0,1fr))} }
+  .prodlog-action-row .btn{width:100%;justify-content:center;text-align:center;font-size:.82rem;padding:9px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+  .prodlog-action-row .btn-success{grid-column:1 / -1} /* Submit all as Taken: the primary, full width under the four */
+  @media (max-width:639px){ .prodlog-action-row .btn{white-space:normal;font-size:.8rem;line-height:1.15;min-height:46px;padding:6px 6px} } /* a phone cell wraps its label instead of clipping it */
+  .bnhours831{display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:12px}
+  .bnhours831-row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .bnhours831-f{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.68rem;color:var(--muted);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+  .bnhours831-f select{font-size:.9rem;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);min-width:142px;text-align:center}
   /* 829/830: the Breakers "who + when" card — one centred column: the name, the shift pill, the nurse's month (wider, bigger cells) */
   .bnwho829{display:flex;flex-direction:column;align-items:center;gap:16px}
   .bnwho829-top{width:100%;max-width:440px;text-align:center}
@@ -615,7 +625,9 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
           <!-- Shift-level action buttons — top row. Matches bottom row below.
                Functions route through existing handlers (clearBNBreaks, etc).
                "Set to My Normal Breaks" replaces the older "Reset" wording. -->
-          <div class="prodlog-action-row" style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap">
+          <!-- 831 (Tomas, Dec 17 1:16 PM: "centering and making the button size consistent, maybe stacking them"): an equal-cell grid,
+               centred, every button the same size; two columns on a phone, three on a laptop. -->
+          <div class="prodlog-action-row" style="margin-bottom:12px">
             <button class="btn btn-ghost btn-sm" onclick="this.disabled=true;this.textContent='Clearing…';clearBNBreaks().finally(()=>{this.disabled=false;this.textContent='Clear All My Breaks'})">Clear All My Breaks</button>
             <button class="btn btn-ghost btn-sm" onclick="this.disabled=true;this.textContent='Setting…';resetShiftToDefault().finally(()=>{this.disabled=false;this.textContent='Set to My Normal Breaks'})">Set to My Normal Breaks</button>
             <button class="btn btn-ghost btn-sm self-avail-btn" style="color:var(--red)" onclick="const _b=this;_b.disabled=true;_b.textContent='Processing…';toggleSelfAvailability().finally(()=>{_b.disabled=false})">🏠 Mark unavailable</button>
@@ -623,15 +635,22 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
             <button class="btn btn-success btn-sm" onclick="this.disabled=true;this.textContent='Saving…';confirmAllBreaks().finally(()=>{this.disabled=false;this.textContent='Submit all as Taken'})">Submit all as Taken</button>
           </div>
 
-          <!-- Start-time selector — for late-arrival BNs. Defaults to "full shift".
-               Setting a value gates pre-shift slots from staff sign-up (read in Sign Up
-               grid via bnStart_ key). Migrated from Breaker's Breaks card. -->
-          <div style="margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <label for="bnStartTime" style="font-size:.8rem;color:var(--muted);white-space:nowrap">🕐 My start time:</label>
-            <select id="bnStartTime" style="font-size:.85rem;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text)" onchange="onBNStartTimeChange()">
-              <option value="">— full shift —</option>
-            </select>
-            <button class="btn btn-ghost btn-sm" onclick="clearBNStartTime()" style="font-size:.75rem">Clear start time</button><!-- Build 535 (Tomas) -->
+          <!-- Start-time selector — for late-arrival BNs. Defaults to "full shift". Setting a value gates pre-shift slots from
+               staff sign-up (read in Sign Up grid via bnStart_ key). Migrated from Breaker's Breaks card.
+               831 (Tomas, Dec 17 12:52 PM: "we need a way to mark unavailable after a certain time and before a certain time
+               or rest of shift" → A, after sim_window.js): "My hours" — the start AND an end. The end edge does what the
+               start edge has done since 617/619: claims on her stream after it go through the cancel-or-transfer dialog, her
+               breaks after it are removed, Sign Up stops offering the slots (bnEnd_ key, read beside bnStart_), and the log
+               shows the rows outside her hours without actions. Clear hours clears both. -->
+          <div class="bnhours831">
+            <div style="font-size:.8rem;color:var(--muted)">🕐 My hours</div>
+            <div class="bnhours831-row">
+              <label class="bnhours831-f"><span>Start</span>
+                <select id="bnStartTime" onchange="onBNStartTimeChange()"><option value="">— full shift —</option></select></label>
+              <label class="bnhours831-f"><span>End</span>
+                <select id="bnEndTime" onchange="onBNEndTimeChange()"><option value="">— shift end —</option></select></label>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="clearBNHours831()" style="font-size:.75rem;border:0;background:transparent;color:var(--teal-dk);font-weight:700">✕ Clear hours</button><!-- Build 535 (Tomas) · 831: both -->
           </div>
           <!-- Build 628 (Tomas, option B): one half of a straddling partial says where the other half is -->
           <div id="bnHalfNote" style="display:none;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;padding:8px 12px;border:1px dashed var(--border);border-radius:10px;font-size:.85rem;color:var(--muted)"></div>
@@ -648,7 +667,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
           </div>
 
           <!-- Shift-level action buttons — bottom row (identical to top). -->
-          <div class="prodlog-action-row" style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">
+          <div class="prodlog-action-row" style="margin-top:12px">
             <button class="btn btn-ghost btn-sm" onclick="this.disabled=true;this.textContent='Clearing…';clearBNBreaks().finally(()=>{this.disabled=false;this.textContent='Clear All My Breaks'})">Clear All My Breaks</button>
             <button class="btn btn-ghost btn-sm" onclick="this.disabled=true;this.textContent='Setting…';resetShiftToDefault().finally(()=>{this.disabled=false;this.textContent='Set to My Normal Breaks'})">Set to My Normal Breaks</button>
             <button class="btn btn-ghost btn-sm self-avail-btn" style="color:var(--red)" onclick="const _b=this;_b.disabled=true;_b.textContent='Processing…';toggleSelfAvailability().finally(()=>{_b.disabled=false})">🏠 Mark unavailable</button>
@@ -2851,7 +2870,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-830'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-831'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7634,7 +7653,7 @@ async function warmDefaultTemplate(name, shift){
 // stay readable and the key derivation lives in one place.
 async function warmBNStartTime(name, date, shift){
   if(!name || !date || !shift) return;
-  return syncedLS.warm(`bnStart_${name}_${date}_${shift}`);
+  return Promise.all([syncedLS.warm(`bnStart_${name}_${date}_${shift}`), syncedLS.warm(`bnEnd_${name}_${date}_${shift}`)]); // 831: both edges
 }
 
 // Batch-warm bnStart for many BN/date/shift combos in parallel. Used by
@@ -7645,7 +7664,7 @@ async function warmBNStartTimes(triples){
   return syncedLS.warmMany(
     triples
       .filter(({name, date, shift}) => name && date && shift)
-      .map(({name, date, shift}) => `bnStart_${name}_${date}_${shift}`)
+      .flatMap(({name, date, shift}) => [`bnStart_${name}_${date}_${shift}`, `bnEnd_${name}_${date}_${shift}`]) // 831: the end rides along
   );
 }
 
@@ -9761,6 +9780,10 @@ async function _loadSlotsCore(silent=false, opts={}){
     });
     const earliestBNStart = Object.values(bnStartKeys).length
       ? Math.min(...Object.values(bnStartKeys)) : null;
+    // 831: the declared END, the mirror — a slot is offered while ANY covering BN is still there (max), as it is offered once any has started (min)
+    const bnEndKeys = {};
+    covering.forEach(c => { const v = syncedLS.get(`bnEnd_${c.BreakNurseName}_${c.ShiftDate || dt}_${c.ShiftType}`); if(v) bnEndKeys[c.BreakNurseName] = sortKey(v, shift); });
+    const latestBNEnd = (Object.keys(bnEndKeys).length && Object.keys(bnEndKeys).length >= covering.length) ? Math.max(...Object.values(bnEndKeys)) : null;
 
     // shiftIsActive: viewed dt+shift is currently in progress (slot
     // time-of-day comparisons via isPast are meaningful).
@@ -9814,6 +9837,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       if(!_isOverlap && useRotation && !unitRotationSlots.has(s)) return false;
       if(_isOverlap && hasOppRotation && !oppRotationSlots.has(s)) return false; // overlap slots respect Day BN rotation
       if(earliestBNStart !== null && sortKey(s, shift) < earliestBNStart) return false;
+      if(latestBNEnd !== null && !isOverlapSlot(s, shift) && sortKey(s, shift) >= latestBNEnd) return false; // 831: nobody left on the unit after the last declared end (the overlap rows belong to the other shift's BN)
       return true;
     });
 
@@ -10186,7 +10210,7 @@ async function silentRefreshSlots(){
         // the same set the load fetches (so a reload after this warms): covering BNs' rotation + declared start, the overlap BNs' rotation, the 3C keys
         const _dt642 = staffShiftDate(S.shift), _sh642 = S.shift, _names642 = [...new Set(_slotRenderCache.covering.map(c => c.BreakNurseName))];
         _watch642 = [...new Set([
-          ..._names642.map(n => rotationKey(n, _dt642, _sh642)), ..._names642.map(n => `bnStart_${n}_${_dt642}_${_sh642}`),
+          ..._names642.map(n => rotationKey(n, _dt642, _sh642)), ..._names642.map(n => `bnStart_${n}_${_dt642}_${_sh642}`), ..._names642.map(n => `bnEnd_${n}_${_dt642}_${_sh642}`), // 831
           ...(_slotRenderCache.oppCovering || []).map(c => rotationKey(c.BreakNurseName, String(c.ShiftDate || '').slice(0, 10), c.ShiftType)),
           `unit3C_${_dt642}_${_sh642}`, 'unit3CDefault', 'unit3CSchedule'
         ])];
@@ -10232,6 +10256,7 @@ async function silentRefreshSlots(){
     // slots are exposed at all.
     const watchedKeys = [
       ...allBNNames.map(n => `bnStart_${n}_${dt}_${shift}`),
+      ...allBNNames.map(n => `bnEnd_${n}_${dt}_${shift}`), // 831
       ...allBNNames.map(n => `bnRotation_${n}_${dt}_${shift}`),
       'unit3CDefault',
       'unit3CSchedule',
@@ -11578,7 +11603,10 @@ async function loadOtherSlots(silent=false){
         ...tmrCovering.map(s => rotationKey(s.BreakNurseName, tmrDt, 'Day')),
         ...dayCovering.map(s => `bnStart_${s.BreakNurseName}_${dt}_Day`),
         ...nocCovering.map(s => `bnStart_${s.BreakNurseName}_${nocDt}_Noc`),
-        ...tmrCovering.map(s => `bnStart_${s.BreakNurseName}_${tmrDt}_Day`)
+        ...tmrCovering.map(s => `bnStart_${s.BreakNurseName}_${tmrDt}_Day`),
+        ...dayCovering.map(s => `bnEnd_${s.BreakNurseName}_${dt}_Day`), // 831
+        ...nocCovering.map(s => `bnEnd_${s.BreakNurseName}_${nocDt}_Noc`),
+        ...tmrCovering.map(s => `bnEnd_${s.BreakNurseName}_${tmrDt}_Day`)
       ].filter(k => k && !/_undefined_|_null_/.test(k));
       const _rv642 = await _revP620.catch(() => null);
       const _stNow642 = _rv642 && _rv642.BNState ? String(_rv642.BNState) : null;
@@ -11676,10 +11704,12 @@ async function loadOtherSlots(silent=false){
       const streamSlots = new Set(Object.keys(streams));
       const useRot = anyRot && streamSlots.size > 0; // standard rule: trust an existing rotation
       // bnStart gate (count #5b), per BN, in the arm's own sortKey space.
-      const startKeyByBN = {};
+      const startKeyByBN = {}, endKeyByBN = {}; // 831: + the declared end
       covering.forEach(c => {
         const v = syncedLS.get(`bnStart_${c.BreakNurseName}_${armDt}_${armShift}`);
         if(v) startKeyByBN[c.BreakNurseName] = sortKey(v, armShift);
+        const e = syncedLS.get(`bnEnd_${c.BreakNurseName}_${armDt}_${armShift}`);
+        if(e) endKeyByBN[c.BreakNurseName] = sortKey(e, armShift);
       });
       // 3C mid-shift closure (rider O2): per-slot unless manually assigned
       // on this arm (the _3CManuallyAssigned rule, computed arm-locally).
@@ -11703,6 +11733,7 @@ async function loadOtherSlots(silent=false){
         sts = sts.filter(st => {
           if(st.raw && _breakByBN[`${st.raw}|${armDt}`] && _breakByBN[`${st.raw}|${armDt}`].has(p)) return false;
           if(st.raw && startKeyByBN[st.raw] !== undefined && sortKey(p, armShift) < startKeyByBN[st.raw]) return false;
+          if(st.raw && endKeyByBN[st.raw] !== undefined && sortKey(p, armShift) >= endKeyByBN[st.raw]) return false; // 831
           if(st.sched && !bs.some(b => b.CoveredBy === st.raw)
              && findBNConflict(st.sched, p, S.unit, rawPool, armDt, armShift)) return false;
           return true;
@@ -13336,6 +13367,7 @@ async function markBNAvailable(schedId, bnName){
 }
 
 function getBNStartKey(){ return `bnStart_${BNS.name}_${BNS.date||today()}_${BNS.shift}`; }
+function getBNEndKey(){ return `bnEnd_${BNS.name}_${BNS.date||today()}_${BNS.shift}`; } // 831
 
 // Returns true once the BN's shift has actively begun. Used to gate
 // + Claim buttons in Prod Log — staff slot claims should not be open until
@@ -13378,6 +13410,13 @@ function populateBNStartTimeSlots(){
     ? `<option value="${saved}" selected>${fmt12(saved)} (scheduled${_bnSplitPartner ? ' · ' + BNS.shift + ' half' : ''})</option>` : ''; // Build 628: a half says so
   el.innerHTML = '<option value="">— full shift —</option>' + offGrid +
     slots.map(s => `<option value="${s}"${s===saved?' selected':''}>${fmt12(s)}</option>`).join('');
+  // 831: the end — the same slot list; a saved end always appears
+  const elE = document.getElementById('bnEndTime');
+  if(elE){
+    const savedE = syncedLS.get(getBNEndKey()) || '';
+    const offE = (savedE && !slots.includes(savedE)) ? `<option value="${savedE}" selected>${fmt12(savedE)}</option>` : '';
+    elE.innerHTML = '<option value="">— shift end —</option>' + offE + slots.map(s => `<option value="${s}"${s===savedE?' selected':''}>${fmt12(s)}</option>`).join('');
+  }
 }
 
 // Build 311: a scheduled partial pre-declares its start — the plan is the
@@ -13456,16 +13495,8 @@ async function onBNStartTimeChange(){
         outgoingBN: BNS.name, date: _dt, shift: _sh, allScheds: _scheds, allBookings: _bk });
       if(!_dec){ _restore(); loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' }))); return; }
       showBusy('Updating claims…');
-      try {
-        const _cx = _dec.bookingsToCancel || [], _tr = (_dec.transfers || []).filter(t => t.targetBN && t.booking);
-        if(_cx.length) await gasCallPost({ action: 'batchDelete', sheet: LISTS.bookings, ids: encodeURIComponent(JSON.stringify(_cx.map(b => b.Id))) });
-        for(const t of _tr){ try { await spPatch(LISTS.bookings, t.booking.Id, { CreatedBy: t.targetBN, CoveredBy: t.targetBN }); } catch(e){ console.warn('transfer failed', t.booking.Id, e && e.message); } }
-        // the receiver's rotation is pinned to the unit at that slot (Build 373/374/508 — Sign Up stops offering her other unit then)
-        try { const _byT = {}; _tr.forEach(t => { (_byT[t.targetBN] ||= []).push(t); });
-          for(const [tbn, list] of Object.entries(_byT)){ const rot = loadRotation(tbn, _dt, _sh) || {}; list.forEach(t => { rot[String(t.booking.SlotTime).padStart(4, '0')] = t.booking.Unit; }); await saveRotation(tbn, _dt, _sh, rot); } }
-        catch(e){ console.warn('transfer rotation pin failed:', e && e.message); }
-        _tail617 = `${_cx.length ? ` · ${_cx.length} claim${_cx.length === 1 ? '' : 's'} cancelled` : ''}${_tr.length ? ` · ${_tr.length} transferred` : ''}`;
-      } catch(e){
+      try { _tail617 = await _applyClaimDecisions831(_dec, _dt, _sh); }
+      catch(e){
         hideBusy(); _restore(); toast(`Couldn't update the claims — the start time was not changed. ${(e && e.message) || e || ''}`, true);
         loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' }))); return;
       }
@@ -13499,6 +13530,87 @@ async function onBNStartTimeChange(){
     loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' })));
   }
 }
+// 831: the cancel/transfer decisions applied the roster-Remove way — shared by the start edge (617) and the end edge
+async function _applyClaimDecisions831(_dec, _dt, _sh){
+  const _cx = _dec.bookingsToCancel || [], _tr = (_dec.transfers || []).filter(t => t.targetBN && t.booking);
+  if(_cx.length) await gasCallPost({ action: 'batchDelete', sheet: LISTS.bookings, ids: encodeURIComponent(JSON.stringify(_cx.map(b => b.Id))) });
+  for(const t of _tr){ try { await spPatch(LISTS.bookings, t.booking.Id, { CreatedBy: t.targetBN, CoveredBy: t.targetBN }); } catch(e){ console.warn('transfer failed', t.booking.Id, e && e.message); } }
+  // the receiver's rotation is pinned to the unit at that slot (Build 373/374/508 — Sign Up stops offering her other unit then)
+  try { const _byT = {}; _tr.forEach(t => { (_byT[t.targetBN] ||= []).push(t); });
+    for(const [tbn, list] of Object.entries(_byT)){ const rot = loadRotation(tbn, _dt, _sh) || {}; list.forEach(t => { rot[String(t.booking.SlotTime).padStart(4, '0')] = t.booking.Unit; }); await saveRotation(tbn, _dt, _sh, rot); } }
+  catch(e){ console.warn('transfer rotation pin failed:', e && e.message); }
+  return `${_cx.length ? ` · ${_cx.length} claim${_cx.length === 1 ? '' : 's'} cancelled` : ''}${_tr.length ? ` · ${_tr.length} transferred` : ''}`;
+}
+// 831: the END edge — the mirror of onBNStartTimeChange. A declared end is a narrower window too: claims on her stream still
+// ahead but AT OR AFTER the end go through the same cancel-or-transfer dialog (no Keep — she is gone by then), her own
+// breaks from the end on are removed (ahead only), and the bnEnd_ key hides the slots from staff beside bnStart_.
+async function onBNEndTimeChange(){
+  const sel = document.getElementById('bnEndTime');
+  const val = sel ? sel.value : '';
+  const key = getBNEndKey();
+  const _sy1 = window.scrollY;
+  const _dt = BNS.date || today(), _sh = BNS.shift, _prev = syncedLS.get(key) || '';
+  const _restore = () => { if(sel) sel.value = _prev; };
+  let _tail = '';
+  if(val){
+    const _start = syncedLS.get(getBNStartKey()) || '';
+    if(_start && sortKey(val, _sh) <= sortKey(_start, _sh)){ _restore(); showAlert(`The end time must be after the start time (${fmt12(_start)}).`); return; }
+    showBusy(`Checking for claims after ${fmt12(val)}…`);
+    let _scheds, _bk;
+    try { [_scheds, _bk] = await spBatchGet([
+        { sheet: LISTS.schedule, filter: `ShiftDate ge '${_dt}' and ShiftDate le '${_dt}T23' and ShiftType eq '${_sh}'` },
+        { sheet: LISTS.bookings, filter: `SlotDate ge '${_dt}' and SlotDate le '${_dt}T23' and ShiftType eq '${_sh}'` }]); }
+    catch(e){ hideBusy(); _restore(); toast(`Couldn't check for claims after ${fmt12(val)} — the end time was not changed. Try again.`, true); return; }
+    const _mine = (_scheds || []).filter(r => r.BreakNurseName === BNS.name && String(r.IsSupplemental) !== '1' && (r.Status || '') !== 'inactive');
+    const _uSet = new Set(_mine.flatMap(r => { try { return JSON.parse(r.Units || '[]'); } catch(e){ return []; } }));
+    const _eK = sortKey(val, _sh);
+    const _after = (_bk || []).filter(b => isStaffBooking(b) && String(b.IsCancelled) !== '1' && bnOwns(b, _uSet, BNS.name)
+      && _slotIsAhead(_dt, b.SlotTime, _sh) && sortKey(normSlot(b.SlotTime), _sh) >= _eK);
+    hideBusy();
+    // the window's start: the declared start, else the scheduled partial's, else the shift's
+    const _winRow = _mine.find(r => r.StartTime && Number(r.Hours) > 0 && Number(r.Hours) < 12);
+    const _wStart = _start || (_winRow ? String(_winRow.StartTime).replace(/\D/g, '').padStart(4, '0') : (_sh === 'Day' ? '0800' : '2000'));
+    if(_after.length){
+      const _byU = {}; _after.forEach(b => { (_byU[b.Unit] ||= []).push(b); });
+      const _dec = await promptBookingDecisions({ removedUnitsWithBookings: Object.entries(_byU).map(([unit, bookings]) => ({ unit, bookings, _window: { start: _wStart, end: val } })),
+        outgoingBN: BNS.name, date: _dt, shift: _sh, allScheds: _scheds, allBookings: _bk });
+      if(!_dec){ _restore(); loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' }))); return; }
+      showBusy('Updating claims…');
+      try { _tail = await _applyClaimDecisions831(_dec, _dt, _sh); }
+      catch(e){
+        hideBusy(); _restore(); toast(`Couldn't update the claims — the end time was not changed. ${(e && e.message) || e || ''}`, true);
+        loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' }))); return;
+      }
+    }
+    try {
+      const _hrs = (_eK - sortKey(_wStart, _sh)) / 60;
+      const _gone = _hrs > 0 ? await _dropBreaksOutsideWindow(BNS.name, _dt, _sh, _wStart, _hrs, _bk) : [];
+      if(_gone.length) _tail += ` · ${_gone.length} break${_gone.length === 1 ? '' : 's'} after ${fmt12(val)} removed`;
+    } catch(e){ console.warn('[end time] break drop failed (non-fatal):', e && e.message); }
+  }
+  showBusy(val ? 'Setting end time…' : 'Clearing end time…');
+  try {
+    if(val) await syncedLS.set(key, val); else await syncedLS.delete(key);
+    hideBusy();
+    loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' })));
+    toast(val ? `End time set to ${fmt12(val)} — later slots hidden from staff${_tail}` : 'End time cleared');
+  } catch(e){
+    hideBusy();
+    loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' })));
+  }
+}
+async function clearBNHours831(){ // Clear hours: both edges
+  window._bnStartClearedThisSession = true;
+  const _sy2 = window.scrollY;
+  showBusy('Clearing hours…');
+  try {
+    await syncedLS.delete(getBNStartKey()); await syncedLS.delete(getBNEndKey());
+    const a = document.getElementById('bnStartTime'), b = document.getElementById('bnEndTime'); if(a) a.value = ''; if(b) b.value = '';
+    hideBusy();
+    loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy2, behavior: 'instant' })));
+    toast('Hours cleared — full shift');
+  } catch(e){ hideBusy(); loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy2, behavior: 'instant' }))); }
+}
 async function clearBNStartTime(){
   // Build 312: a deliberate Clear must not be undone by auto-declare —
   // suppressed for this session; a fresh session/shift re-reads the plan.
@@ -13528,7 +13640,7 @@ function restoreBNStartTimeUI(opts){ // Build 687: { deferDeclare: true } — th
   // a different key). Avoiding round trips on every page load is the
   // tradeoff. Admin cleanup can sweep stale rows later if needed.
   const shiftEndMin = { Day: BN_CLOCKOUT_DAY, Noc: BN_CLOCKOUT_NOC };
-  Object.keys(localStorage).filter(k => k.startsWith('bnStart_')).forEach(k => {
+  Object.keys(localStorage).filter(k => k.startsWith('bnStart_') || k.startsWith('bnEnd_')).forEach(k => { // 831: the end key ages out the same way
     const parts = k.split('_');
     if(parts.length < 4) return;
     const keyDate = parts[parts.length - 2];
@@ -20012,6 +20124,7 @@ function _prodLogWatchedKeys(dt, shift){
     `bnDefault_${BNS.name}_Day`,
     `bnDefault_${BNS.name}_Noc`,
     `bnStart_${BNS.name}_${dt}_${shift}`,
+    `bnEnd_${BNS.name}_${dt}_${shift}`, // 831
     `bnRotation_${BNS.name}_${dt}_${shift}`,
     'unit3CDefault',
     'unit3CSchedule',
@@ -20783,6 +20896,8 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
       const _startSortKey = _customStart
         ? sortKey(_customStart, shift)
         : (shift === 'Day' ? 480 : 1200);
+      const _customEnd = syncedLS.get(`bnEnd_${BNS.name}_${dt}_${shift}`); // 831: the declared end
+      const _endSortKey = _customEnd ? sortKey(_customEnd, shift) : Infinity;
 
       // Build 243 (Finding 9): the partial window from the main row — same
       // family as the pre-start dim, but with an END bound too. Null when
@@ -21134,12 +21249,16 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         const _slotK = sortKey(slot, shift);
         const _isOffWindow = !_isUnavailable && _hasWindow && (_slotK < _winStartK || _slotK >= _winEndK);
         const _isPreShift = !_isUnavailable && !_isOffWindow && _slotK < _startSortKey;
-        const _preShiftStyle = (_isPreShift || _isOffWindow) ? 'background:#eef0f2;' : '';
+        const _isPostShift = !_isUnavailable && !_isOffWindow && _slotK >= _endSortKey; // 831: at or after the declared end
+        const _preShiftStyle = (_isPreShift || _isPostShift || _isOffWindow) ? 'background:#eef0f2;' : '';
         const _centerHtmlFinal = _isOffWindow
           ? `<span style="color:var(--muted);font-size:.82rem">🕐 Outside scheduled hours</span>`
           : _isPreShift
             ? `<span style="color:var(--muted);font-size:.82rem">🕐 Before start time</span>`
-            : centerHtml;
+            : _isPostShift
+              ? `<span style="color:var(--muted);font-size:.82rem">🕐 After end time</span>`
+              : centerHtml;
+        const _noAct831 = (_isPreShift || _isPostShift) && !b; // 831: an unclaimed row outside the declared hours offers nothing (a claimed row keeps its own buttons)
 
         const _isNowSlot = _nowSlotStr && slot === _nowSlotStr;
         const _nowStyle = _isNowSlot ? 'border-left:4px solid #00897b;' : ''; // Build 266: edge only, plain fill (Tomas's call)
@@ -21155,7 +21274,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
           <div class="slot-time">${fmt12(slot)}${_isNowSlot ? '<span style="display:block;width:max-content;margin-top:2px;background:#00897b;color:#fff;border-radius:99px;padding:0 6px;font-size:.62rem;font-weight:700;line-height:1.5">NOW</span>' : ''}</div><!-- 779: the pill sits under the time, so it never runs under the unit badge (it used to spill over the name) -->
           <div class="ubcol779">${_ub779}</div>
           <div>${_centerHtmlFinal}</div>
-          <div class="bn-confirm-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">${_isOffWindow ? '' : actionHtml}</div> <!-- Build 245: no claims outside scheduled hours -->
+          <div class="bn-confirm-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">${(_isOffWindow || _noAct831) ? '' : actionHtml}</div> <!-- Build 245: no claims outside scheduled hours · 831: nor outside the declared hours -->
         </div>`;
       }).join('');
     })();
