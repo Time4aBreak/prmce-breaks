@@ -2884,7 +2884,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-844'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-845'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -19681,6 +19681,13 @@ function toggleApplyMore(slotTime){
   // Update the button label based on checked chips
   updateLogBreakButton(slotTime);
 }
+function applyMoreToggle845(slotTime){ // 845: the button flips the hidden checkbox and wears the state
+  const cb = document.getElementById(`applyMoreCheck_${slotTime}`), btn = document.getElementById(`applyMoreBtn_${slotTime}`);
+  if(!cb) return;
+  cb.checked = !cb.checked;
+  if(btn){ btn.setAttribute('aria-pressed', cb.checked ? 'true' : 'false'); btn.style.background = cb.checked ? 'var(--teal)' : ''; btn.style.color = cb.checked ? '#fff' : ''; btn.style.borderColor = cb.checked ? 'var(--teal)' : ''; }
+  toggleApplyMore(slotTime);
+}
 
 // Toggle a chip in the "Apply to more" picker.
 function toggleApplyMoreChip(slotTime, chipSlot){
@@ -21292,10 +21299,10 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
                 <input type="text" id="claimName_${slot}" placeholder="Nurse name" autocomplete="off" value="${escHTML(savedInputs.name)}" oninput="_prodLogCaptureInputs('${slot}')" style="flex:1;min-width:60px;padding:4px 8px;font-size:.8rem;border:1px solid var(--border);border-radius:6px">
               </div>
 
-              <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:.78rem;color:var(--muted);cursor:pointer">
-                <input type="checkbox" id="applyMoreCheck_${slot}" onchange="toggleApplyMore('${slot}')" style="cursor:pointer">
-                Apply to more unbooked times
-              </label>
+              <!-- 845 (Tomas, Dec 17 4:43 PM: "need Apply to more unbooked times to be a button with that label instead of a tiny check box"):
+                   a toggle button; the checkbox stays, hidden, as the state the three readers use -->
+              <input type="checkbox" id="applyMoreCheck_${slot}" style="display:none">
+              <button type="button" class="btn btn-ghost btn-sm" id="applyMoreBtn_${slot}" aria-pressed="false" onclick="applyMoreToggle845('${slot}')" style="margin-top:8px;font-size:.78rem">Apply to more unbooked times</button>
               <div id="applyMoreWrap_${slot}" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;max-height:140px;overflow-y:auto">${chipHtml}</div>`;
 
             actionHtml = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
