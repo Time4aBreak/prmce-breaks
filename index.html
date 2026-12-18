@@ -289,6 +289,17 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
   /* 848 (the "what else" list, item 3): a pending card's five buttons wrapped to two lines on a phone — ✓ Taken stays, the other
      four sit behind ⋯ More until tapped */
   .more848{display:inline-flex !important}
+  /* 853 (Tomas, Dec 18 5:40 AM, the open + Log form on a phone — the button and the chips ran off the card, Log break and Clear
+     sat on their own lines: "Apply our consistent aesthetic improvements"): the form takes the full row width under the time
+     and unit; unit + name side by side; the Apply button full width; the chips centred; ✓ Log break | ✕ Clear as two equal halves */
+  .bn-confirm-row.logform853 > div:nth-child(3){grid-column:1/-1;min-width:0}
+  .bn-confirm-row.logform853 .lf853-lbl{display:block;text-align:center}
+  .bn-confirm-row.logform853 .lf853-row select{flex:0 0 84px}
+  .bn-confirm-row.logform853 .lf853-row input{flex:1 1 auto;min-width:0}
+  .bn-confirm-row.logform853 .lf853-more{width:100%;justify-content:center;text-align:center}
+  .bn-confirm-row.logform853 .lf853-chips{justify-content:center}
+  .bn-confirm-row.logform853 .lf853-acts{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+  .bn-confirm-row.logform853 .lf853-acts .btn{width:100%;min-width:0 !important;margin:0;justify-content:center;font-size:.8rem !important;padding:9px 8px !important}
   /* 850 (Tomas, Dec 18 4:53 AM: "make the taken and more buttons equal to fill the row on phone then when more is tapped have
      4 equal buttons or two rows of 2"): the pending card's action cell is a two-column grid — ✓ Taken | ⋯ More across the row,
      and the four behind More drop in as two rows of two */
@@ -2908,7 +2919,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-18-852'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-18-853'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -21388,6 +21399,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             centerHtml = `<span style="color:var(--teal-dk);font-weight:600">queued · ${escHTML(stagedClaim.nurseName)} · SUBMIT below</span>`;
             actionHtml = `<button class="btn btn-ghost btn-sm" onclick="unstageClaim('${slot}')" style="color:var(--muted)">↺ Undo</button>`;
           } else if(_prodLogExpanded.has(slot)){
+            rowClass = 'logform853'; // 853: the open + Log form — on a phone it takes the full row width under the time and unit
             // Expanded inline-claim form with Apply to more.
             // Unit dropdown defaults to rotation unit but allows any open
             // unit — supports cross-unit manual entries inline (no separate
@@ -21427,8 +21439,8 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               })
               .join(' ');
 
-            centerHtml = `<span style="color:var(--muted);font-size:.82rem">Unclaimed</span>
-              <div style="display:flex;gap:4px;margin-top:6px;align-items:center">
+            centerHtml = `<span class="lf853-lbl" style="color:var(--muted);font-size:.82rem">Unclaimed</span>
+              <div class="lf853-row" style="display:flex;gap:4px;margin-top:6px;align-items:center">
                 <select id="claimUnit_${slot}" style="width:70px;padding:4px 6px;font-size:.8rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text)">${_unitOpts}</select>
                 <input type="text" id="claimName_${slot}" placeholder="Nurse name" autocomplete="off" value="${escHTML(savedInputs.name)}" oninput="_prodLogCaptureInputs('${slot}')" style="flex:1;min-width:60px;padding:4px 8px;font-size:.8rem;border:1px solid var(--border);border-radius:6px">
               </div>
@@ -21436,10 +21448,10 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               <!-- 845 (Tomas, Dec 17 4:43 PM: "need Apply to more unbooked times to be a button with that label instead of a tiny check box"):
                    a toggle button; the checkbox stays, hidden, as the state the three readers use -->
               <input type="checkbox" id="applyMoreCheck_${slot}" style="display:none">
-              <button type="button" class="btn btn-ghost btn-sm" id="applyMoreBtn_${slot}" aria-pressed="false" onclick="applyMoreToggle845('${slot}')" style="margin-top:8px;font-size:.78rem">Apply to more unbooked times</button>
-              <div id="applyMoreWrap_${slot}" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;max-height:140px;overflow-y:auto">${chipHtml}</div>`;
+              <button type="button" class="btn btn-ghost btn-sm lf853-more" id="applyMoreBtn_${slot}" aria-pressed="false" onclick="applyMoreToggle845('${slot}')" style="margin-top:8px;font-size:.78rem">Apply to more unbooked times</button>
+              <div id="applyMoreWrap_${slot}" class="lf853-chips" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;max-height:140px;overflow-y:auto">${chipHtml}</div>`;
 
-            actionHtml = `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+            actionHtml = `<div class="lf853-acts" style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
               <button class="btn btn-primary btn-sm" id="logBreakBtn_${slot}" onclick="stageClaimFromInputs('${slot}')" style="min-width:150px;white-space:nowrap">✓ Log break</button><!-- 844: room for "✓ Log to 12 slots" from the start, so the chips beside it never reflow -->
               <button class="btn btn-ghost btn-sm" style="color:var(--muted);font-size:.72rem;padding:3px 8px" onclick="clearUnclaimedExpand('${slot}')">✕ Clear</button>
             </div>`;
