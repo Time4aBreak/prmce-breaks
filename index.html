@@ -113,6 +113,14 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .toggle-opt{flex:1;padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg);text-align:center;font-family:'DM Sans',sans-serif;font-size:.85rem;font-weight:500;cursor:pointer;color:var(--muted);transition:all .15s}
 .toggle-opt:hover{border-color:var(--teal);color:var(--teal)}
 .toggle-opt.active{background:var(--teal);border-color:var(--teal);color:white}
+/* 856 (Tomas, Dec 18 6:45 AM, the board's Look Back shift toggle: "match the day and noc shades here") · 857 (9:44 AM: "there
+   too please, anywhere else?"): every Day/Noc selector speaks 797's Sign Up language — the selected shift takes its light fill,
+   its accent as border and text, bold (Day amber, Noc blue) — instead of the generic teal. The pair of classes .tog-day /
+   .tog-noc marks the six sites: the board's sDay/sNoc, the Schedule card's aDay/aNoc, the import rows' isd-/isn-, the roster's
+   shift-default spans (toggle-opt + .active) and the grid's two cell modals — Orientation wgoDay/wgoNoc and the cell editor
+   wgcDay/wgcNoc (.btn + .btn-primary). The unselected side is unchanged. */
+.toggle-opt.tog-day.active,.btn.tog-day.btn-primary{background:var(--day-lt);border:1.5px solid var(--day);color:var(--day);font-weight:800}
+.toggle-opt.tog-noc.active,.btn.tog-noc.btn-primary{background:var(--noc-lt);border:1.5px solid var(--noc);color:var(--noc);font-weight:800}
 
 /* ── Slot list ── */
 .slot-row{display:grid;grid-template-columns:minmax(3.4em,max-content) 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:white;margin-bottom:7px;transition:all .15s} /* 787: the time column in em, and never narrower than the time (was 90px — a large system font or a fallback mono font ran "10:15 AM" over the name) */
@@ -590,8 +598,8 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
       <div class="field">
         <label>Shift</label>
         <div class="toggle-row">
-          <div class="toggle-opt active" id="sDay" onclick="setSummShift('Day')"><span class="shift-icon-wrap" id="sDayIcon"></span> Day</div>
-          <div class="toggle-opt"        id="sNoc" onclick="setSummShift('Noc')"><span class="shift-icon-wrap" id="sNocIcon"></span> Noc</div>
+          <div class="toggle-opt tog-day active" id="sDay" onclick="setSummShift('Day')"><span class="shift-icon-wrap" id="sDayIcon"></span> Day</div>
+          <div class="toggle-opt tog-noc" id="sNoc" onclick="setSummShift('Noc')"><span class="shift-icon-wrap" id="sNocIcon"></span> Noc</div>
         </div>
       </div>
     </div>
@@ -973,8 +981,8 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
           <div class="field" id="aShiftField" style="flex:0 0 auto;min-width:0">
             <label>Shift</label>
             <div class="toggle-row">
-              <div class="toggle-opt active" id="aDay" onclick="setAShift('Day')" style="padding:8px 14px"><span class="shift-icon-wrap" id="aDayIcon"></span> Day</div>
-              <div class="toggle-opt"        id="aNoc" onclick="setAShift('Noc')" style="padding:8px 14px"><span class="shift-icon-wrap" id="aNocIcon"></span> Noc</div>
+              <div class="toggle-opt tog-day active" id="aDay" onclick="setAShift('Day')" style="padding:8px 14px"><span class="shift-icon-wrap" id="aDayIcon"></span> Day</div>
+              <div class="toggle-opt tog-noc" id="aNoc" onclick="setAShift('Noc')" style="padding:8px 14px"><span class="shift-icon-wrap" id="aNocIcon"></span> Noc</div>
             </div>
           </div>
           <div class="field" id="aPartTimes" style="display:none;flex:0 0 auto;min-width:0">
@@ -2930,7 +2938,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-18-855'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-19-857'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -17268,10 +17276,10 @@ function _buildImportRowsHTML(batch){
         ${partialBadge}
         ${keptBadge}
         <div style="display:flex;gap:5px;margin-left:auto">
-          <div class="toggle-opt ${e.shift==='Day'?'active':''}" id="isd-${i}"
+          <div class="toggle-opt tog-day ${e.shift==='Day'?'active':''}" id="isd-${i}"
             style="padding:3px 10px;font-size:.75rem;cursor:pointer"
             onclick="setImportShift(${i},'Day')" style="display:inline-flex;align-items:center;gap:3px">${sunSVG(12)} Day</div>
-          <div class="toggle-opt ${e.shift==='Noc'?'active':''}" id="isn-${i}"
+          <div class="toggle-opt tog-noc ${e.shift==='Noc'?'active':''}" id="isn-${i}"
             style="padding:3px 10px;font-size:.75rem;cursor:pointer"
             onclick="setImportShift(${i},'Noc')" style="display:inline-flex;align-items:center;gap:3px">${moonSVG(12, e.date)} Noc</div>
         </div>
@@ -23809,8 +23817,8 @@ function _wgOrientPick(name, date, cur){
       <label style="display:block;font-size:.75rem;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px">Preceptor</label>
       <select id="wgoPre" style="width:100%;font-size:.9rem;padding:8px 10px;margin-bottom:12px">${roster.map(n => `<option value="${escHTML(n)}"${n === curP ? ' selected' : ''}>${escHTML(bnDisplayName(n))}</option>`).join('')}</select>
       <div style="display:flex;gap:8px;margin-bottom:12px">
-        <button type="button" class="btn ${sh === 'Day' ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:10px" id="wgoDay">☀️ Day</button>
-        <button type="button" class="btn ${sh === 'Noc' ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:10px" id="wgoNoc">🌙 Noc</button>
+        <button type="button" class="btn tog-day ${sh === 'Day' ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:10px" id="wgoDay">☀️ Day</button>
+        <button type="button" class="btn tog-noc ${sh === 'Noc' ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:10px" id="wgoNoc">🌙 Noc</button>
       </div>
       <div style="font-size:.78rem;color:var(--muted);line-height:1.45;margin-bottom:14px">${escHTML(firstName(name))} follows the preceptor. No units or break slots are dealt to ${escHTML(firstName(name))}, and nothing else in the app changes — the cell shows the preceptor's name.</div>
       <div style="display:flex;gap:8px">
@@ -23820,7 +23828,7 @@ function _wgOrientPick(name, date, cur){
     </div>`;
   document.body.appendChild(wrap);
   const close = () => wrap.remove();
-  const paint = () => { wrap.querySelector('#wgoDay').className = `btn ${sh === 'Day' ? 'btn-primary' : 'btn-ghost'}`; wrap.querySelector('#wgoNoc').className = `btn ${sh === 'Noc' ? 'btn-primary' : 'btn-ghost'}`; };
+  const paint = () => { wrap.querySelector('#wgoDay').className = `btn tog-day ${sh === 'Day' ? 'btn-primary' : 'btn-ghost'}`; wrap.querySelector('#wgoNoc').className = `btn tog-noc ${sh === 'Noc' ? 'btn-primary' : 'btn-ghost'}`; };
   wrap.querySelector('#wgoDay').onclick = () => { sh = 'Day'; paint(); };
   wrap.querySelector('#wgoNoc').onclick = () => { sh = 'Noc'; paint(); };
   wrap.querySelector('#wgoCancel').onclick = close;
@@ -24083,8 +24091,8 @@ function _wgChooser(name, date){
       <div style="font-size:1rem;font-weight:700;margin-bottom:2px">${escHTML(bnDisplayName(name))}</div>
       <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px">${_WG_DOW[d.getDay()]} ${Number(date.slice(5,7))}/${Number(date.slice(8,10))} · now ${escHTML(_wgCellLabel(cur) || 'empty')}</div>
       <div style="display:flex;gap:8px;margin-bottom:10px">
-        <button type="button" class="btn ${!isPart && cur.shift === 'Day' ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:12px" id="wgcDay">☀️ Day</button>
-        <button type="button" class="btn ${!isPart && cur.shift === 'Noc' ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:12px" id="wgcNoc">🌙 Noc</button>
+        <button type="button" class="btn tog-day ${!isPart && cur.shift === 'Day' ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:12px" id="wgcDay">☀️ Day</button>
+        <button type="button" class="btn tog-noc ${!isPart && cur.shift === 'Noc' ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:12px" id="wgcNoc">🌙 Noc</button>
       </div>
       <!-- Build 587 (Tomas): Partial sits above Orientation and is folded by default — the header toggles it; a cell that already
            holds a partial opens unfolded so its window is visible. -->
@@ -24269,8 +24277,8 @@ function renderImportedNamesList(){
         onblur="setPreferredName('${esc}', this.value).then(() => { this.value = PREFERRED_NAMES['${esc}'] || ''; })"
         style="padding:6px 8px;font-size:.85rem;width:130px"/>
       <span class="toggle" title="Default shift — what a tap on the Manual Schedule grid gives this nurse" style="font-size:.78rem">
-        <span class="toggle-opt${bnShiftDefault(n) === 'Day' ? ' active' : ''}" onclick="setShiftDefault('${esc}', 'Day')">☀️ Day</span>
-        <span class="toggle-opt${bnShiftDefault(n) === 'Noc' ? ' active' : ''}" onclick="setShiftDefault('${esc}', 'Noc')">🌙 Noc</span>
+        <span class="toggle-opt tog-day${bnShiftDefault(n) === 'Day' ? ' active' : ''}" onclick="setShiftDefault('${esc}', 'Day')">☀️ Day</span>
+        <span class="toggle-opt tog-noc${bnShiftDefault(n) === 'Noc' ? ' active' : ''}" onclick="setShiftDefault('${esc}', 'Noc')">🌙 Noc</span>
       </span>
       <button class="btn btn-danger btn-sm" onclick="removeImportedName('${esc}')">Remove</button>
     </div>`;
