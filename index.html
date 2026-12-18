@@ -355,6 +355,11 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
   .bnwho829-cal .cal-nav{width:36px;height:36px;font-size:1.15rem}
   .bnwho829-cal .cal-caption{text-align:center;font-size:.82rem}
   .bnwho829-cal .cal-cell.cov{cursor:pointer}
+  /* 851: a scheduled day shows its units; the date sits small in the corner */
+  .cal-cell.cal851{flex-direction:column;justify-content:center;position:relative;gap:1px;padding:9px 2px 2px}
+  .cal851-d{position:absolute;top:2px;left:4px;font-size:.58rem;font-weight:700;opacity:.7;line-height:1}
+  .cal851-u{font-size:.74rem;font-weight:800;line-height:1.1;text-align:center;white-space:normal;word-break:normal;overflow-wrap:anywhere;max-width:100%}
+  @media (max-width:500px){ .cal851-u{font-size:.6rem;font-weight:800} .cal851-d{font-size:.5rem} .cal-cell.cal851{padding:8px 1px 1px} }
   .bnwho829-cal .cal-cell .cal-dot.two829-a{transform:translateX(-5px)}
   .bnwho829-cal .cal-cell .cal-dot.two829-b{transform:translateX(5px)}
 /* Build 343: iPhone armor — no focus-zoom (16px inputs on small screens),
@@ -2903,7 +2908,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-18-850'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-18-851'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -18921,6 +18926,19 @@ function _bnCalDays829(){ // date → Set of shifts this nurse is scheduled (act
   });
   return map;
 }
+function _bnCalUnits851(){ // 851: date → { Day: [units], Noc: [units] } — the cell shows the units, the way the Schedule grid does
+  const map = {};
+  if(_bnCal829.name !== BNS.name) return map;
+  _bnCal829.rows.forEach(r => {
+    if(r.Status === 'inactive') return;
+    const sh = r.ShiftType; if(sh !== 'Day' && sh !== 'Noc') return;
+    const d = String(r.ShiftDate || '').slice(0, 10); if(!d) return;
+    let us = []; try { us = JSON.parse(r.Units || '[]'); } catch(e){}
+    const m = (map[d] = map[d] || {}); m[sh] = m[sh] || [];
+    us.forEach(u => { if(u && !m[sh].includes(u)) m[sh].push(u); });
+  });
+  return map;
+}
 function bnCalNav829(delta){
   if(!_bnCal829.ym) return;
   let { y, m } = _bnCal829.ym; m += delta; if(m < 0){ m = 11; y--; } else if(m > 11){ m = 0; y++; }
@@ -18946,7 +18964,7 @@ function renderBNCal829(){
   wrap.style.display = '';
   if(!_bnCal829.ym || _bnCal829.anchor !== BNS.date){ _bnCal829.ym = _bnCalYM829(BNS.date || today()); _bnCal829.anchor = BNS.date; } // the month follows the shift the view is on; ‹ › browse without moving it
   const { y, m } = _bnCal829.ym;
-  const days = _bnCalDays829(), todayStr = today(), home = shiftDate(BNS.shift || 'Day');
+  const days = _bnCalDays829(), units851 = _bnCalUnits851(), todayStr = today(), home = shiftDate(BNS.shift || 'Day');
   const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const monPrefix = `${y}-${String(m + 1).padStart(2, '0')}`;
   const startDow = new Date(y, m, 1).getDay(), daysInMonth = new Date(y, m + 1, 0).getDate();
@@ -18967,7 +18985,17 @@ function renderBNCal829(){
     } else if(ds < todayStr) cls.push('past');
     if(ds === home) cls.push('today');
     if(ds === BNS.date) cls.push('sel');
-    html += `<div class="${cls.join(' ')}"${style ? ` style="${style}"` : ''}${set ? ` onclick="bnCalPick829('${ds}')"` : ''}>${day}${dots}</div>`;
+    // 851 (Tomas, Dec 18 5:10 AM: "putting the covered units in the calendar instead of the date" → the date stays, small, in the
+    // corner; the units are the cell's text, in the shift's colour; a day with both shifts stacks two lines; no dot)
+    let body = String(day);
+    if(set){
+      cls.push('cal851');
+      const u = units851[ds] || {};
+      const line = sh => (u[sh] && u[sh].length) ? `<span class="cal851-u" style="color:${sh === 'Noc' ? '#3b6cb7' : '#b45309'}">${escHTML(u[sh].join(' '))}</span>` : '';
+      body = `<span class="cal851-d">${day}</span>${line('Day')}${line('Noc')}`;
+      dots = '';
+    }
+    html += `<div class="${cls.join(' ')}"${style ? ` style="${style}"` : ''}${set ? ` onclick="bnCalPick829('${ds}')"` : ''}>${body}${dots}</div>`;
   }
   const grid = document.getElementById('bnCalGrid829'); if(grid) grid.innerHTML = html;
   const cap = document.getElementById('bnCalCaption829');
