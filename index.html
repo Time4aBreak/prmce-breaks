@@ -270,9 +270,10 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
   .summ-bn{display:none}
 
   /* My Shift tab mobile */
-  .bn-slot-grid{grid-template-columns:repeat(auto-fill,minmax(68px,1fr)) !important}
+  .bn-slot-grid{grid-template-columns:repeat(auto-fill,minmax(68px,1fr)) !important} /* (other slot grids; #bnDefaultGrid is a flex since 840) */
   .bn-confirm-row{grid-template-columns:minmax(3.1em,max-content) minmax(44px,auto) 1fr !important;gap:6px !important} /* 779: time · unit · name · 787: the time column in em (was 72px) */
   .bn-confirm-actions{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+  .bn-confirm-row.ownbrk839 > div:nth-child(3){text-align:left} /* 839: on a phone the label already reads centred (its own column, the Remove below) */
   /* 837 (Tomas, Dec 17 3:48 PM, the log on a phone: "it looks jumbled"): an open row is ONE line — time · unit · + Log · + My Break
      at the right; the "— Unclaimed —" word goes (the buttons say it). Claimed rows keep their second line, with tighter buttons. */
   .bn-confirm-row.uncl837{grid-template-columns:minmax(3.1em,max-content) minmax(44px,auto) 1fr auto !important}
@@ -283,6 +284,11 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
   .bn-apply-all{font-size:.75rem !important;padding:7px 10px !important;white-space:normal !important;text-align:center}
   .bn-default-slot{font-size:.72rem !important;padding:5px 2px !important}
 }
+  .bn-confirm-row.ownbrk839 > div:nth-child(3){text-align:center} /* 839: the nurse's own break — "☕ My break" centred between the time and Remove */
+  /* 840: My Normal Break Times — equal chips, 7 a row, the rows centred (a lone last chip sits in the middle) */
+  #bnDefaultGrid.bn-slot-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+  #bnDefaultGrid.bn-slot-grid > .bn-default-slot{flex:0 0 calc((100% - 36px) / 7);box-sizing:border-box}
+  @media (max-width:500px){ #bnDefaultGrid.bn-slot-grid > .bn-default-slot{flex-basis:calc((100% - 18px) / 4)} }
   /* ── Coverage calendar (Sign Up tab, build 208) ── */
   #coverageCalCard{--cal-accent:#d97706;--cal-accent-lt:#fef3e2}
   .cal-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:6px}
@@ -692,17 +698,18 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
            hers teal, other BNs' outlined, uncovered dim) with a per-nurse totals line. -->
       <div id="bnPerUnitWrap" style="display:none">
         <div class="card">
-          <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:8px" onclick="toggleBreaksPerUnit()">
-            <div class="card-label" style="margin:0;display:flex;align-items:center;gap:8px">
+          <!-- 840 (Tomas, Dec 17 4:02 PM: "let's center everything here too"): one centred column — label + total, the tiles, the whole-shift toggle under them -->
+          <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;gap:4px" onclick="toggleBreaksPerUnit()">
+            <div class="card-label" style="margin:0;display:flex;align-items:center;justify-content:center;gap:8px">
               <span>Breaks Per Unit</span>
               <span id="bpuTotal" style="font-size:.72rem;font-weight:600;color:var(--teal-dk);background:var(--teal-mid);padding:2px 8px;border-radius:10px"></span>
             </div>
-            <div style="display:flex;align-items:center;gap:8px">
-              <span id="bpuHint" style="font-size:.72rem;color:var(--muted)">whole shift</span>
-              <span id="bpuChevron" style="font-size:.85rem;color:var(--muted)">▼</span>
-            </div>
           </div>
           <div id="bpuMine" style="margin-top:10px"></div>
+          <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;cursor:pointer" onclick="toggleBreaksPerUnit()">
+            <span id="bpuHint" style="font-size:.72rem;color:var(--muted)">whole shift</span>
+            <span id="bpuChevron" style="font-size:.85rem;color:var(--muted)">▼</span>
+          </div>
           <div id="bpuOthers" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"></div>
         </div>
       </div>
@@ -715,25 +722,26 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
 
     <div id="bnDefaultWrap" style="display:none">
       <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <!-- 840: everything centred -->
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px">
           <div class="card-label" style="margin:0">⭐ My Normal Break Times</div>
           <span id="bnDefaultSaved" style="font-size:.75rem;color:var(--green);display:none">✓ Saved</span>
         </div>
-        <p style="font-size:.8rem;color:var(--muted);margin-bottom:12px;line-height:1.5">
+        <p style="font-size:.8rem;color:var(--muted);margin-bottom:12px;line-height:1.5;text-align:center">
           Select default break times for the shift tab below — applied to that shift's upcoming shifts only<!-- 767 -->
         </p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:10px">
           <button class="btn btn-ghost btn-sm" id="bnDefaultDayBtn" onclick="loadDefaultGrid('Day')"><span style="display:inline-flex;align-items:center;gap:3px" id="bnDayBtnLabel"><span id="bnDayIcon"></span> Day</span></button>
           <button class="btn btn-ghost btn-sm" id="bnDefaultNocBtn" onclick="loadDefaultGrid('Noc')"><span style="display:inline-flex;align-items:center;gap:3px"><span id="bnNocIcon"></span> Noc</span></button>
         </div>
-        <div id="bnDefaultGrid" class="bn-slot-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px;margin-bottom:12px"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <div id="bnDefaultGrid" class="bn-slot-grid" style="margin-bottom:12px"></div><!-- 840: a centred flex of equal chips (CSS .bn-slot-grid) — the last row's lone chip sits in the middle too -->
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center">
           <button class="btn btn-success btn-sm bn-apply-all" id="bnApplyAllBtn" onclick="safeAsync(saveAndApplyDefault, this)">
             Apply to all Day shifts
           </button><!-- 767: the label follows the Day/Noc tab -->
           <button class="btn btn-ghost btn-sm" id="bnClearUpcomingBtn" onclick="safeAsync(clearAllUpcomingBreaks, this)">Clear all upcoming Day breaks</button><!-- 763/764: was "Clear Default" (template only); the label follows the Day/Noc tab -->
         </div>
-        <div id="bnApplyAllHint" style="font-size:.75rem;color:var(--muted);margin-top:6px;display:none">
+        <div id="bnApplyAllHint" style="font-size:.75rem;color:var(--muted);margin-top:6px;display:none;text-align:center">
         </div>
       </div>
     </div>
@@ -2876,7 +2884,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-837'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-840'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -20508,7 +20516,7 @@ function _renderBreaksPerUnit(myStaffBookings, myUnits, allBookings, dt, shift, 
   const el = document.getElementById('bpuTotal'); if(el) el.textContent = String(total); // Build 547 (Tomas): no "taken" on this card
   const mineEl = document.getElementById('bpuMine');
   if(mineEl) mineEl.innerHTML = shown.length
-    ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px">${shown.map(u => _bpuPill(u, taken[u] || 0, 'mine')).join('')}</div>`
+    ? `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px">${shown.map(u => `<div style="flex:0 0 84px">${_bpuPill(u, taken[u] || 0, 'mine')}</div>`).join('')}</div>` // 840: centred tiles
     : '<div class="empty" style="padding:6px 0">No units on this shift</div>';
   const ch = document.getElementById('bpuChevron'); if(ch) ch.textContent = _bpuOpen ? '▲' : '▼';
   const hint = document.getElementById('bpuHint'); if(hint) hint.textContent = _bpuOpen ? 'my units' : 'whole shift';
@@ -21070,7 +21078,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
           const ownBreakKey = ownBreak ? String(ownBreak.Id) : '';
           const stagedOwn = ownBreakKey ? _prodLogStaged.get(ownBreakKey) : null;
           const isRemoving = stagedOwn && stagedOwn.action === 'remove_break';
-          rowClass = '';
+          rowClass = 'ownbrk839'; // 839 (Tomas, 3:57 PM: the "☕ My break" label sat left on a tablet, centred on a phone): centred at every width
           if(isRemoving){
             extraStyle = 'background:var(--red-lt);border:1.5px solid var(--red);opacity:.7';
             centerHtml = `<span style="color:var(--red);font-weight:600">queued · break will be removed</span>`;
