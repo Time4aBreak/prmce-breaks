@@ -280,10 +280,18 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
   .bn-confirm-row.uncl837 > div:nth-child(3){display:none}
   .bn-confirm-row.uncl837 .bn-confirm-actions{grid-column:auto;flex-wrap:nowrap;justify-content:flex-end}
   .bn-confirm-actions .btn{padding:7px 10px !important;font-size:.8rem !important;white-space:nowrap}
+  /* 848 (the "what else" list, item 3): a pending card's five buttons wrapped to two lines on a phone — ✓ Taken stays, the other
+     four sit behind ⋯ More until tapped */
+  .more848{display:inline-flex !important}
+  .bn-confirm-actions .rest848{display:none;gap:4px;flex-wrap:wrap}
+  .bn-confirm-actions.more848-open .rest848{display:flex}
+  .bn-confirm-actions.more848-open .more848{color:var(--teal-dk)}
   .bn-card-hd{flex-wrap:wrap !important;gap:6px !important}
   .bn-apply-all{font-size:.75rem !important;padding:7px 10px !important;white-space:normal !important;text-align:center}
   .bn-default-slot{font-size:.72rem !important;padding:5px 2px !important}
 }
+  .more848{display:none} /* 848: the More button exists on a phone only; wider screens show all five */
+  .rest848{display:contents}
   .bn-confirm-row.ownbrk839 > div:nth-child(3){text-align:center} /* 839: the nurse's own break — "☕ My break" centred between the time and Remove */
   /* 840: My Normal Break Times — equal chips, 7 a row, the rows centred (a lone last chip sits in the middle) */
   #bnDefaultGrid.bn-slot-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
@@ -2884,7 +2892,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-17-845'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-17-848'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -7379,16 +7387,18 @@ function _sgClearView712(){
   _sgCards697(false);
   const cal = document.getElementById('coverageCalCard'); if(cal) cal.style.display = 'none';
 }
-function _sgDoneBanner835(banner, shift, lastSlot){ // 835: the line alone — the done state and the done-but-claims-remain state share it
+function _sgDoneBanner835(banner, shift, lastSlot, endAt){ // 835: the line alone — the done state and the done-but-claims-remain state share it · 846: endAt = a declared end caused it
   if(!banner) return;
   banner.style.display = 'block';
   banner.style.background = 'var(--bg-alt,#f5f5f5)';
   banner.style.borderColor = 'var(--border)';
   banner.style.color = 'var(--muted)';
-  banner.innerHTML = `😒 <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> ${lastSlot ? `had Break Relief until ${fmt12(lastSlot)}` : 'has no Break Relief'}`;
+  // 846 (Tomas): "had Break Relief until 1355" read as a 1355 departure when the nurse declared 1615 — when a declared end is the cause, say the end
+  const _endLine = endAt ? `Break Relief on <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> ${nowKey(shift) >= sortKey(endAt, shift) ? 'ended' : 'ends'} at ${fmt12(endAt)}` : '';
+  banner.innerHTML = `😒 ${_endLine || `<strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> ${lastSlot ? `had Break Relief until ${fmt12(lastSlot)}` : 'has no Break Relief'}`}`;
 }
-function _sgDone700(banner, meta, list, shift, lastSlot){
-  _sgDoneBanner835(banner, shift, lastSlot);
+function _sgDone700(banner, meta, list, shift, lastSlot, endAt){
+  _sgDoneBanner835(banner, shift, lastSlot, endAt);
   if(meta) meta.textContent = '';
   if(list){ list.innerHTML = ''; try { delete list.dataset.lastHtml; } catch(e){} }
   _sgCards697(false);
@@ -8509,6 +8519,29 @@ function rotationKey(bnName, date, shift){ return `bnRotation_${bnName}_${date}_
 // in time order: both neighbours the same unit → that unit; a block boundary → the unit with the fewest slots still
 // ahead (tie → the earlier neighbour, so the block continues); one neighbour → that one; no saved rotation → nothing.
 // Candidates are the row's units as of now (closed/paused excluded, C_PAIR expanded). Returns { filled, error }.
+// 846 (the W4 leftover: Ashley's rotation kept 6A at 1635/1655 after the claims handed to her were gone): a claim a break nurse
+// took on (transfer, hand-off, + Log on another unit — its CreatedBy is a roster name) pinned her rotation to that unit at that
+// slot (373/508). When such a claim is cancelled, the pin goes with it: the entry is dropped and 663's filler deals the slot
+// again, holes only, no reshuffle. A future shift is re-dealt whole instead.
+function _isRosterName846(n){ try { const r = syncedLS.get('bnImportedNames'); if(Array.isArray(r) && r.includes(n)) return true; } catch(e){} return /, /.test(String(n || '')); }
+async function unpinRotationSlots846(bnName, dt, shift, slots, schedRows){
+  const out = { unpinned: [], error: null };
+  try {
+    if(!bnName || !dt || !shift || !slots || !slots.length) return out;
+    const key = rotationKey(bnName, dt, shift);
+    try { await syncedLS.refresh(key); } catch(e){}
+    const rot = {}; Object.entries(loadRotation(bnName, dt, shift) || {}).forEach(([k, u]) => { rot[normSlot(k)] = u; });
+    if(!Object.keys(rot).length) return out;
+    const targets = [...new Set(slots.map(normSlot))].filter(x => rot[x] && _slotIsAhead(dt, x, shift));
+    if(!targets.length) return out;
+    targets.forEach(x => { delete rot[x]; });
+    await saveRotation(bnName, dt, shift, rot);
+    const rows = (schedRows && schedRows.length) ? schedRows : await spGet(LISTS.schedule, `ShiftDate ge '${dt}' and ShiftDate le '${dt}T23' and ShiftType eq '${shift}' and BreakNurseName eq '${esc(bnName)}'`);
+    const res = await fillFreedRotationSlots(bnName, dt, shift, targets, rows.filter(r => r.BreakNurseName === bnName && (r.Status || '') !== 'inactive'));
+    out.unpinned = targets; if(res.error) out.error = res.error;
+  } catch(e){ out.error = (e && e.message) || String(e); }
+  return out;
+}
 async function fillFreedRotationSlots(bnName, dt, shift, freedSlots, schedRows){
   const out = { filled: {}, error: null };
   try {
@@ -9833,6 +9866,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     const bnEndKeys = {};
     covering.forEach(c => { const v = syncedLS.get(`bnEnd_${c.BreakNurseName}_${c.ShiftDate || dt}_${c.ShiftType}`); if(v) bnEndKeys[c.BreakNurseName] = sortKey(v, shift); });
     const latestBNEnd = (Object.keys(bnEndKeys).length && Object.keys(bnEndKeys).length >= covering.length) ? Math.max(...Object.values(bnEndKeys)) : null;
+    const latestBNEndHHMM846 = latestBNEnd !== null ? (covering.map(c => syncedLS.get(`bnEnd_${c.BreakNurseName}_${c.ShiftDate || dt}_${c.ShiftType}`)).filter(v => v && sortKey(v, shift) === latestBNEnd)[0] || '') : ''; // 846: the clock time the done line names
     // 833: the overlap rows are the OTHER shift's nurse's — her declared end gates them (a Day nurse gone at 1635 is not there for the evening overlap)
     const oppEndKeys = {};
     oppCovering.forEach(c => { const v = syncedLS.get(`bnEnd_${c.BreakNurseName}_${String(c.ShiftDate || oppSchedDt).slice(0, 10)}_${c.ShiftType}`); if(v) oppEndKeys[c.BreakNurseName] = sortKey(v, c.ShiftType); });
@@ -9911,7 +9945,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     let _done705 = false;
     if(unitDoneForShift){ // 700: one line, in the banner (was: green "has a Break Nurse!" + "coverage … is complete" in the list)
       const _lastRot = _sgLastClaimable707(_rotBeforeEnd834, shift); // 707: the last slot THIS view could claim · 834: before the declared end
-      _sgDone700(banner, meta, list, shift, _lastRot);
+      _sgDone700(banner, meta, list, shift, _lastRot, latestBNEndHHMM846); // 846
       _done705 = true; // 705: carry on — the claimed breaks behind us still render, under the history fold (no live rows can follow: every rotation slot is past)
     }
 
@@ -9938,7 +9972,7 @@ async function _loadSlotsCore(silent=false, opts={}){
       if(silent){ loader.style.display='none'; return; }
       if(hasAnyRotation){ // 700: the shift is complete — the banner says so, once
         const _lastRot = _sgLastClaimable707(_rotBeforeEnd834, shift); // 707: the last slot THIS view could claim · 834: before the declared end
-        _sgDone700(banner, meta, list, shift, _lastRot);
+        _sgDone700(banner, meta, list, shift, _lastRot, latestBNEndHHMM846); // 846
         loader.style.display='none';
         return;
       }
@@ -10186,7 +10220,7 @@ async function _loadSlotsCore(silent=false, opts={}){
     // Silent DOM update — only re-render if content changed
     updateNameExtLock();
     if(_done705) _sgHistOnly705(); else _sgCards697(true); // 697: slots on screen → both cards up (a quiet pass that found coverage too) · 705: done → the history fold alone
-    if(_doneBanner835) _sgDoneBanner835(banner, shift, _sgLastClaimable707(_rotBeforeEnd834, shift)); // 835: nothing left to claim, claims remain — the honest line over the listed rows
+    if(_doneBanner835) _sgDoneBanner835(banner, shift, _sgLastClaimable707(_rotBeforeEnd834, shift), latestBNEndHHMM846); // 835 · 846: nothing left to claim, claims remain — the honest line over the listed rows
     if(list.dataset.lastHtml !== html){
       list.innerHTML = html;
       list.dataset.lastHtml = html;
@@ -11463,6 +11497,15 @@ async function submitClaims(){
         const idx = allBookingsToday.findIndex(b => b.Id === c.id);
         if(idx >= 0) allBookingsToday.splice(idx, 1);
       });
+      // 846: a cancelled claim a break nurse had taken on (CreatedBy = a roster name) leaves a pin on HER rotation — drop it, per nurse
+      try {
+        const _byBN846 = {};
+        _cx650.filter(c => c.fresh && _isRosterName846(c.fresh.CreatedBy) && c.fresh.CoveredBy).forEach(c => { (_byBN846[`${c.fresh.CoveredBy}|${String(c.date).slice(0, 10)}|${c.shift}`] ||= []).push(normSlot(c.fresh.SlotTime)); });
+        for(const [k, slots] of Object.entries(_byBN846)){
+          const [bn, d, sh] = k.split('|');
+          if(shiftDate(sh) === d && staffWindowOpen(sh)) await unpinRotationSlots846(bn, d, sh, slots, null); else await recalculateRotation(bn, d, sh);
+        }
+      } catch(e){ console.warn('[846] unpin failed (non-fatal):', e && e.message); }
     } catch(e){
       _cx650.forEach(c => results.failed.push({ label: `cancel ${fmt12(c.fresh.SlotTime)}`, reason: e.message || 'Network error' }));
     }
@@ -13519,6 +13562,7 @@ async function autoDeclareScheduledStart(preRows){ // Build 687: loadBNConfirm p
     window._bnSchedStart = st;
     window._bnSchedEnd = addMinHHMM(st, Math.round(hr * 60)); // 832
     populateBNStartTimeSlots(); // 832: the End select's default names the scheduled end as soon as it is known
+    renderBNShiftPill(); // 846: the pill shows the window
     if(syncedLS.get(getBNStartKey())) return;
     if(window._bnStartClearedThisSession) return;
     await syncedLS.set(getBNStartKey(), st);
@@ -13597,7 +13641,7 @@ async function onBNStartTimeChange(){
     } else {
       await syncedLS.delete(key);
     }
-    hideBusy();
+    hideBusy(); renderBNShiftPill(); // 846
     loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' })));
     toast(val ? `Start time set to ${fmt12(val)} — earlier slots hidden from staff${_tail617}` : 'Start time cleared');
   } catch(e){
@@ -13670,7 +13714,7 @@ async function onBNEndTimeChange(){
   showBusy(val ? 'Setting end time…' : 'Clearing end time…');
   try {
     if(val) await syncedLS.set(key, val); else await syncedLS.delete(key);
-    hideBusy();
+    hideBusy(); renderBNShiftPill(); // 846
     loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy1, behavior: 'instant' })));
     toast(val ? `End time set to ${fmt12(val)} — later slots hidden from staff${_tail}` : 'End time cleared');
   } catch(e){
@@ -13685,7 +13729,7 @@ async function clearBNHours831(){ // Clear hours: both edges
   try {
     await syncedLS.delete(getBNStartKey()); await syncedLS.delete(getBNEndKey());
     const a = document.getElementById('bnStartTime'), b = document.getElementById('bnEndTime'); if(a) a.value = ''; if(b) b.value = '';
-    hideBusy();
+    hideBusy(); renderBNShiftPill(); // 846
     loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy2, behavior: 'instant' })));
     toast('Hours cleared — full shift');
   } catch(e){ hideBusy(); loadBNConfirm().then(() => requestAnimationFrame(() => window.scrollTo({ top: _sy2, behavior: 'instant' }))); }
@@ -18765,6 +18809,7 @@ async function _loadBNViewCore(){
     // already populated, this is a harmless re-render with the same data.
     loadDefaultGrid(BNS.defaultShift || BNS.shift);
     updateApplyAllBtn();
+    renderBNShiftPill(); // 846: the declared hours just warmed in — the pill reads them
     // Also re-sync the start-time dropdown in case bnStart warmed in.
     // Build 687: the dropdown only — the scheduled-start declaration is made by loadBNConfirm(true) below, from the rows it
     // fetches (this call used to read the whole day's schedule a second time on every view entry).
@@ -18939,7 +18984,16 @@ function renderBNShiftPill(){
   p.className = `shift-pill shift-${BNS.shift==='Day'?'day':'noc'}`;
   p.style.display = 'inline-flex'; p.style.alignItems = 'center'; p.style.gap = '6px';
   const icon = BNS.shift==='Day' ? sunSVG(14) : moonSVG(14);
-  p.innerHTML = icon + (BNS.shift==='Day' ? 'Day (0800–2030)' : 'Noc (2000–0830)');
+  // 846: the pill reads the nurse's hours when something narrows them — a scheduled partial (311's cache) or a declared start / end
+  let _hrs846 = '';
+  try {
+    const _d = BNS.date || today(), _sh = BNS.shift, _def = _sh === 'Day' ? ['0800', '2030'] : ['2000', '0830'];
+    const _st = String(syncedLS.get(`bnStart_${BNS.name}_${_d}_${_sh}`) || window._bnSchedStart || '').replace(/\D/g, '');
+    const _en = String(syncedLS.get(`bnEnd_${BNS.name}_${_d}_${_sh}`) || window._bnSchedEnd || '').replace(/\D/g, '');
+    const a = /^\d{4}$/.test(_st) ? _st : _def[0], b = /^\d{4}$/.test(_en) ? _en : _def[1];
+    if(a !== _def[0] || b !== _def[1]) _hrs846 = `${_sh} · ${fmt12(a)}–${fmt12(b)}`;
+  } catch(e){}
+  p.innerHTML = icon + (_hrs846 || (BNS.shift==='Day' ? 'Day (0800–2030)' : 'Noc (2000–0830)'));
   // Build 454: say what the context IS — the nurse's next shift, or nothing scheduled
   let tag = document.getElementById('bnContextTag');
   if(!tag){ tag = document.createElement('div'); tag.id = 'bnContextTag'; tag.style.cssText = 'font-size:.78rem;color:var(--muted);margin-top:6px;width:100%'; if(p.parentElement) p.parentElement.appendChild(tag); }
@@ -19380,6 +19434,30 @@ function _prodLogResetShiftState(){
   _prodLogExpanded.clear();
   _prodLogInputs.clear();
   _prodLogLastFingerprint = null; // force a full re-render on next poll
+  BNS.histOpen847 = undefined; // 847: the fold's default is decided again for the new date/shift
+}
+// ── 847 (Tomas, Dec 17 5:00 PM, "fold the past on the log"): the rows already come around sit under "Review Shift History", the
+// way Sign Up's 690 fold holds its past. Closed on a shift in progress (the NOW row leads the live rows), open on a past date
+// (every row is history, 822's rule). A break card (807) with any row still live stays whole in the live section. ──
+function _logFold847(inner, n){
+  if(!inner) return '';
+  const open = !!BNS.histOpen847;
+  return `<div class="slot-row bn-confirm-row" id="logHist847" role="button" tabindex="0" onclick="toggleLogHist847()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleLogHist847();}" style="cursor:pointer;display:flex;justify-content:center;align-items:center;gap:10px;background:var(--bg);margin-bottom:6px">
+        <div class="slot-time" style="color:var(--muted);font-size:1rem;min-width:0">${open ? '▾' : '▸'}</div>
+        <div style="color:var(--muted);font-weight:600">Review Shift History <span style="font-weight:500;opacity:.8">· ${n}</span></div>
+      </div>
+      <div id="logHistBody847" style="display:${open ? 'block' : 'none'}">${inner}</div>`;
+}
+function toggleMore848(btn){ // 848: the pending card's other four actions, behind one button on a phone
+  const cell = btn.closest('.bn-confirm-actions'); if(!cell) return;
+  const open = cell.classList.toggle('more848-open');
+  btn.textContent = open ? '✕ Less' : '⋯ More';
+}
+function toggleLogHist847(){
+  BNS.histOpen847 = !BNS.histOpen847;
+  const body = document.getElementById('logHistBody847'), head = document.getElementById('logHist847');
+  if(body) body.style.display = BNS.histOpen847 ? 'block' : 'none';
+  if(head){ const t = head.querySelector('.slot-time'); if(t) t.textContent = BNS.histOpen847 ? '▾' : '▸'; }
 }
 
 function _prodLogUpdateHeader(){
@@ -19862,6 +19940,16 @@ async function submitStagedActions(){
     try {
       await gasCallPost({ action: 'batchDelete', sheet: LISTS.bookings, ids: encodeURIComponent(JSON.stringify(_ids)) }); // already-gone rows are simply not counted — the desired end state either way
       _dels653.forEach(([id, info]) => { trackDelete(info.action === 'cancelled' ? id : info.bookingId); _done653(id); if(info.action === 'remove_break' && info.slotTime) _removedSlots663.push(info.slotTime); });
+      // 846: a cancelled claim this nurse had taken on (CreatedBy = a roster name) leaves a pin on her rotation — drop it
+      try {
+        const _all846 = (_bnConfirmCache && _bnConfirmCache.allBookings) || [];
+        const _pinned846 = _dels653.filter(([, info]) => info.action === 'cancelled').map(([id]) => _all846.find(b => String(b.Id) === String(id))).filter(b => b && _isRosterName846(b.CreatedBy)).map(b => normSlot(b.SlotTime));
+        if(_pinned846.length){
+          const _active846 = shiftDate(_bnShift) === _bnDate && staffWindowOpen(_bnShift);
+          if(_active846){ const r = await unpinRotationSlots846(_bnName, _bnDate, _bnShift, _pinned846, (_bnConfirmCache && _bnConfirmCache.scheds) || []); if(r.error) toast(`Cancelled, but the rotation slot wasn't re-dealt (${r.error}) — ↺ Recalculate rotations fixes it.`, true); }
+          else await recalculateRotation(_bnName, _bnDate, _bnShift);
+        }
+      } catch(e){ console.warn('[846] unpin failed (non-fatal):', e && e.message); }
     } catch(e){ _dels653.forEach(([, info]) => _fail653(info, e)); }
   }
   if(_pats653.length){
@@ -21062,7 +21150,12 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
         let a = 0, z = allSlots.length; while(a < z && dead(allSlots[a])) a++; while(z > a && dead(allSlots[z - 1])) z--;
         return allSlots.slice(a, z);
       })();
-      return _sum + _rowSlots785.map(slot => {
+      // 847: the rows are built as before; the past ones (a break card counts as past only when every row of it is) go under the fold
+      const _pastDate847 = dt < shiftDate(shift);
+      if(BNS.histOpen847 === undefined) BNS.histOpen847 = _pastDate847;
+      const _past1_847 = sl => !_slotIsAhead(dt, sl, shift) && sl !== _nowSlotStr;
+      const _isPast847 = sl => { const bb = bookingBySlot[sl]; const g = bb ? _brk807[String(bb.Id)] : null; return _pastDate847 || (g ? g.slots.every(_past1_847) : _past1_847(sl)); };
+      const _rows847 = _rowSlots785.map(slot => {
         const b = bookingBySlot[slot];
         const isOwnBreak = ownBreakSlots.has(slot);
         const isHardBlocked = hardBlockedSet.has(slot);
@@ -21193,10 +21286,11 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
                 const _notYetAll = _slotIsAhead(dt, _last807, shift); // 442, for the whole break: its last slot has to have come around
                 const _gate = _notYetAll ? ' disabled title="' + fmt12(_last807) + " hasn't happened yet\"" : '';
                 actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageBreak807('${b.Id}','confirmed')" style="margin-right:4px${_notYetAll ? ';opacity:.45' : ''}"${_gate}>✓ Taken</button>
+                  <button type="button" class="btn btn-ghost btn-sm more848" onclick="toggleMore848(this)">⋯ More</button><span class="rest848">
                   <button class="btn btn-ghost btn-sm" onclick="breakWhich807('${b.Id}','not_taken')" style="margin-right:4px;color:var(--muted)${_notYetAll ? ';opacity:.45' : ''}"${_gate}>✗ Not Taken</button>
                   <button class="btn btn-ghost btn-sm" onclick="breakWhich807('${b.Id}','cancelled')" style="color:var(--muted)">✕ Cancel</button>
                   <button class="btn btn-ghost btn-sm" style="color:var(--muted)" onclick="openLogTransfer(${b.Id})" title="A different staff nurse takes this break">→ Transfer</button>`
-                  + (!isPast ? `<button class="btn btn-ghost btn-sm" style="margin-left:4px" onclick="handOffClaim(${b.Id})" title="Another break nurse gives this break">→ Hand off</button>` : '');
+                  + (!isPast ? `<button class="btn btn-ghost btn-sm" style="margin-left:4px" onclick="handOffClaim(${b.Id})" title="Another break nurse gives this break">→ Hand off</button>` : '') + `</span>`; // 848: on a phone the four behind ⋯ More
               }
             } else
             if(stagedAction === 'transfer'){ // Build 591: queued transfer — teal like a queued claim, Undo unstages
@@ -21236,10 +21330,11 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
             // happened — Taken / Not Taken stay inert until the slot's time arrives.
             const _notYet = !isPast; const _gate = _notYet ? ' disabled title="' + fmt12(slot) + " hasn't happened yet\"" : '';
             actionHtml = `<button class="btn ${takenCls} btn-sm" onclick="stageBreakAction(${b.Id},'confirmed','${escJS(b.NurseName)}','${b.SlotTime}','${b.Unit}')" style="margin-right:4px${_notYet ? ';opacity:.45' : ''}"${_gate}>✓ Taken</button>
+              <button type="button" class="btn btn-ghost btn-sm more848" onclick="toggleMore848(this)">⋯ More</button><span class="rest848">
               <button class="btn ${notTakenCls} btn-sm" onclick="stageBreakAction(${b.Id},'not_taken','${escJS(b.NurseName)}','${b.SlotTime}','${b.Unit}')" style="margin-right:4px;${notTakenStyle}${_notYet ? ';opacity:.45' : ''}"${_gate}>✗ Not Taken</button>
               <button class="btn ${cancelCls} btn-sm" onclick="stageBreakAction(${b.Id},'cancelled','${escJS(b.NurseName)}','${b.SlotTime}','${b.Unit}')" style="${cancelStyle}">✕ Cancel</button>
               <button class="btn btn-ghost btn-sm" style="color:var(--muted)" onclick="openLogTransfer(${b.Id})" title="A different staff nurse takes this break">→ Transfer</button>`
-              + (_notYet ? `<button class="btn btn-ghost btn-sm" style="margin-left:4px" onclick="handOffClaim(${b.Id})" title="Another break nurse gives this break">→ Hand off</button>` : ''); // Build 486 · Build 591 adds → Transfer
+              + (_notYet ? `<button class="btn btn-ghost btn-sm" style="margin-left:4px" onclick="handOffClaim(${b.Id})" title="Another break nurse gives this break">→ Hand off</button>` : '') + `</span>`; // Build 486 · Build 591 adds → Transfer · 848: on a phone the four behind ⋯ More
             }
           }
         }
@@ -21370,7 +21465,10 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
           <div>${_centerHtmlFinal}</div>
           <div class="bn-confirm-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">${(_isOffWindow || _noAct831) ? '' : actionHtml}</div> <!-- Build 245: no claims outside scheduled hours · 831: nor outside the declared hours -->
         </div>`;
-      }).join('');
+      });
+      let _hist847 = '', _live847 = '', _nHist847 = 0;
+      _rowSlots785.forEach((slot, i) => { if(_isPast847(slot)){ _hist847 += _rows847[i]; _nHist847++; } else _live847 += _rows847[i]; });
+      return _sum + _logFold847(_hist847, _nHist847) + _live847;
     })();
 
     // If BN is marked unavailable: wrap slot list in dimmer + click-blocker.
