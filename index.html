@@ -84,6 +84,12 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .wing-rows{display:flex;flex-direction:column;gap:8px} /* Build 518 */
 .wing-row{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
 @media (max-width:520px){ .wing-rows{gap:14px} .wing-row{grid-template-columns:repeat(4,minmax(0,1fr))} }
+/* 854: the Coverage filter's wing rows centre their pills — equal widths (an eighth of the row; a quarter ≤520px), the short
+   rows (A's seven, the four boarders) centred instead of leaving a hole at the right; the empty filler cells drop out. */
+#summFilter .wing-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#summFilter .wing-row>*{flex:0 0 calc((100% - 56px) / 8);min-width:0;text-align:center;white-space:nowrap}
+#summFilter .wing-row>div:empty{display:none}
+@media (max-width:520px){ #summFilter .wing-row>*{flex-basis:calc((100% - 24px) / 4)} }
 .unit-btn{padding:10px 4px;border-radius:10px;border:1.5px solid var(--border);background:var(--bg);font-family:'DM Mono',monospace;font-size:.875rem;font-weight:500;color:var(--muted);cursor:pointer;text-align:center;transition:all .15s}
 .unit-btn:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-lt)}
 .unit-btn.cov{background:var(--cal-accent-lt,var(--bg));border-color:var(--cal-accent,var(--border));color:var(--cal-accent,var(--muted));font-weight:800} /* Build 377: covered = the calendar's own fill+border */
@@ -589,18 +595,18 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
   <!-- Build 549 (Tomas, laptop screenshot): the filters get a card like everything else on the tab; the two blocks are
        top-aligned (they were centered against each other, so the dropdown floated at mid-height of the unit rows) and
        the unit block takes the width so the wing rows span the column instead of stopping short of it. -->
+  <!-- 854 (Tomas, Dec 18 6:10 AM, laptop): the two filters stack — the unit block takes the whole card and the break-nurse
+       select sits under it, full width and centred; #summFilter's wing rows are centred flex rows of equal pills (CSS ~86). -->
   <div class="card" style="padding:14px 16px">
-    <div style="display:flex;align-items:flex-start;justify-content:center;gap:12px 20px;flex-wrap:wrap">
-      <div style="flex:1 1 420px;min-width:0">
-        <div class="card-label" style="margin-bottom:6px;text-align:center">Filter by Unit</div>
-        <div id="summFilter"></div>
-      </div>
-      <div style="flex:0 0 auto;text-align:center">
-        <div class="card-label" style="margin-bottom:6px;text-align:center">Filter by Break Nurse</div>
-        <select id="summBNFilter" aria-label="Break nurse filter" onchange="loadSummary()" style="font-size:.8rem;padding:6px 8px;min-width:180px">
-          <option value="All">All Break Nurses</option>
-        </select>
-      </div>
+    <div>
+      <div class="card-label" style="margin-bottom:6px;text-align:center">Filter by Unit</div>
+      <div id="summFilter"></div>
+    </div>
+    <div style="margin-top:14px;text-align:center">
+      <div class="card-label" style="margin-bottom:6px;text-align:center">Filter by Break Nurse</div>
+      <select id="summBNFilter" aria-label="Break nurse filter" onchange="loadSummary()" style="font-size:.8rem;padding:6px 8px;width:100%;text-align:center;text-align-last:center">
+        <option value="All">All Break Nurses</option>
+      </select>
     </div>
   </div>
   <div id="summList"><div class="empty"><div class="spinner"></div></div></div>
@@ -2919,7 +2925,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-18-853'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-18-854'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
