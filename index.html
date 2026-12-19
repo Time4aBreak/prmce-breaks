@@ -1830,13 +1830,13 @@ const RAMP_DEFAULTS = { Day:{max:3,atOpen:3,unlockAt:'06:30',addAfter:0}, Noc:{m
 // Build 303: coverage sizing — how many units each BN is dealt, by team
 // size (index = team size - 1; last entry catches 4+), plus the partials
 // formula. Defaults reproduce the legacy table exactly.
-const COV_DEFAULTS = { Day:{byTeam:[3,3,2,2]}, Noc:{byTeam:[3,3,3,3]}, partial:{units:1, perHours:4}, maxSpan:4 }; // Build 419: maxSpan = floors a BN's units may stretch across (Tomas: 4, as a setting)
+const COV_DEFAULTS = { Day:{byTeam:[3,3,2]}, Noc:{byTeam:[3,3,3]}, partial:{units:1, perHours:4}, maxSpan:4 }; // 867 (Tomas, Dec 19 10:08 AM): three tiers — 1 BN · 2 BNs · 3+ BNs (the 4+ tier is gone; a stored four-entry table keeps its first three) // Build 419: maxSpan = floors a BN's units may stretch across (Tomas: 4, as a setting)
 function _covCfg(){
   try {
     const raw = syncedLS.get('coverageConfig');
     const c = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
     if(!c) return COV_DEFAULTS;
-    const arr = (a, d) => (Array.isArray(a) && a.length === 4 && a.every(x => Number.isFinite(Number(x)) && Number(x) >= 1)) ? a.map(Number) : d;
+    const arr = (a, d) => (Array.isArray(a) && (a.length === 3 || a.length === 4) && a.every(x => Number.isFinite(Number(x)) && Number(x) >= 1)) ? a.slice(0, 3).map(Number) : d; // 867: 3 tiers; a 4-entry save from before migrates by dropping its 4+
     return {
       Day: { byTeam: arr(c.Day && c.Day.byTeam, COV_DEFAULTS.Day.byTeam) },
       Noc: { byTeam: arr(c.Noc && c.Noc.byTeam, COV_DEFAULTS.Noc.byTeam) },
@@ -2311,7 +2311,7 @@ function initRampCard(){
   const cov = _covCfg();
   const covRow = (label, p, bt) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:.85rem">
       <strong style="width:76px">${label}</strong>
-      1&nbsp;BN: ${num(p+'T1', bt[0], 6)} · 2&nbsp;BNs: ${num(p+'T2', bt[1], 6)} · 3&nbsp;BNs: ${num(p+'T3', bt[2], 6)} · 4+&nbsp;BNs: ${num(p+'T4', bt[3], 6)} <span style="color:var(--muted)">units each</span>
+      1&nbsp;BN: ${num(p+'T1', bt[0], 6)} · 2&nbsp;BNs: ${num(p+'T2', bt[1], 6)} · 3+&nbsp;BNs: ${num(p+'T3', bt[2], 6)} <span style="color:var(--muted)">units each</span>
     </div>`;
   const hdr = (t, s, top) => `<div style="${top ? 'border-top:1px solid var(--border);padding-top:10px;' : ''}font-weight:600;font-size:.8rem;letter-spacing:.03em;color:var(--muted);margin-bottom:2px;text-align:center">${t}</div><div style="font-size:.78rem;color:var(--muted);margin-bottom:10px">${s}</div>`;
   body.innerHTML =
@@ -2567,8 +2567,8 @@ async function saveRampCfg(btn){
   if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
   const cv = (id, dflt) => { const el = document.getElementById(id); const n = el ? parseInt(el.value, 10) : NaN; return Number.isFinite(n) && n >= 1 ? n : dflt; };
   const covCfg = {
-    Day: { byTeam: [cv('covDayT1',3), cv('covDayT2',3), cv('covDayT3',2), cv('covDayT4',2)] },
-    Noc: { byTeam: [cv('covNocT1',3), cv('covNocT2',3), cv('covNocT3',3), cv('covNocT4',3)] },
+    Day: { byTeam: [cv('covDayT1',3), cv('covDayT2',3), cv('covDayT3',2)] }, // 867: three tiers
+    Noc: { byTeam: [cv('covNocT1',3), cv('covNocT2',3), cv('covNocT3',3)] },
     partial: { units: cv('covPartUnits',1), perHours: cv('covPartHours',4) },
     maxSpan: Math.min(4, cv('covMaxSpan', 4))
   };
@@ -2983,7 +2983,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-866'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-867'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -22893,7 +22893,7 @@ function unitsPerNurse(shift, nurseCount){
   // for a full shift, assign U units to each"). Fail-open = the legacy law.
   try {
     const bt = _covCfg()[shift === 'Day' ? 'Day' : 'Noc'].byTeam;
-    return bt[Math.min(Math.max(1, nurseCount), 4) - 1];
+    return bt[Math.min(Math.max(1, nurseCount), 3) - 1]; // 867: 3+ BNs share the third tier
   } catch(e){
     if(nurseCount === 1) return 3;
     if(shift === 'Day') return nurseCount <= 2 ? 3 : 2;
