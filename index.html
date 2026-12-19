@@ -273,8 +273,8 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 .bn-default-slot[data-sh="Noc"].tier-e:not(.on){background:var(--blue-lt);border-color:var(--blue-mid);color:var(--blue-dk)}
 .bn-default-slot[data-sh="Noc"].tier-p:not(.on){background:var(--blue-t2);border-color:var(--blue);color:var(--blue-dk)}
 .bn-default-slot[data-sh="Noc"].tier-l:not(.on){background:var(--blue-mid);border-color:var(--blue-dk);color:var(--blue-dk)}
-.bn-default-slot[data-sh="Day"].pblk{border-left:4px solid royalblue}
-.bn-default-slot[data-sh="Noc"].pblk{border-left:4px solid midnightblue}
+.bn-default-slot[data-sh="Day"].pblk{border-left:4px solid var(--amber-dk)} /* 861: the block edge in the shift's deep tone (was royalblue — read as Noc on a Day row) */
+.bn-default-slot[data-sh="Noc"].pblk{border-left:4px solid var(--blue-dk)}
 .bn-default-slot.pblk.on{border-left-color:var(--teal)}
 /* Build 805 (Tomas, Dec 16 9:07 AM: "can my normal break times show the blocked slots"): the Slot windows blocked look (grey,
    struck through), by the Settings card's own rule — the blocked list plus weekday-only slots other than 07:55, which the
@@ -296,8 +296,8 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
 .slotchip[data-sh="Noc"].tier-e{background:var(--blue-lt);border-color:var(--blue-mid);color:var(--blue-dk)}
 .slotchip[data-sh="Noc"].tier-p{background:var(--blue-t2);border-color:var(--blue);color:var(--blue-dk)}
 .slotchip[data-sh="Noc"].tier-l{background:var(--blue-mid);border-color:var(--blue-dk);color:var(--blue-dk)}
-.slotchip[data-sh="Day"].tier-p.pblk{border-left:4px solid royalblue}
-.slotchip[data-sh="Noc"].tier-p.pblk{border-left:4px solid midnightblue}
+.slotchip[data-sh="Day"].tier-p.pblk{border-left:4px solid var(--amber-dk)}
+.slotchip[data-sh="Noc"].tier-p.pblk{border-left:4px solid var(--blue-dk)}
 #slotCfgBody .slotchip.blk{background:var(--grey-lt);border-color:var(--grey);color:var(--muted);text-decoration:line-through;border-left-width:1.5px}
 .slotsum .tier-e,.slotsum .tier-p,.slotsum .tier-l{font-weight:700;padding:0 5px;border-radius:5px}
 .slotsum[data-sh="Day"] .tier-e{background:var(--amber-lt);color:var(--amber-dk)}.slotsum[data-sh="Day"] .tier-p{background:var(--amber-t2);color:var(--amber-dk)}.slotsum[data-sh="Day"] .tier-l{background:var(--amber-mid);color:var(--amber-dk)}
@@ -1317,20 +1317,34 @@ function unitLabel708(u){ return BOARDER_LABELS[u] || u; }
 // read apart by register before the hue, so a float or swap onto the other wing stands out on a log. Boarder areas: OUTLINED in
 // four of the D hues (the dark families run out) — the shape says "boarder area". 778's "no green / red" caution is withdrawn
 // by this pick; the row tints keep their meaning (Taken wash, 762 staged tints, the NOW edge). A unit not in the table is grey.
-// 860 (option A — one palette): 783's nineteen hues were the loudest second identity on the log. The REGISTER that 783 valued
-// stays — D wing a dark fill, A wing a light fill, boarder areas outlined — in the brand teal; the unit's name is the identity.
-// (783's table is in the Dec 13 handoff should Tomas want the rainbow back — a one-table revert.)
+// 860 (option A) flattened these to teal by wing; 861 (Tomas, Dec 19 8:00 AM, the log: "the unit chips are the same"): unit
+// identity needs hue — nineteen units can't be told apart inside six families — so the badge is the palette's one deliberate
+// categorical set. 783's structure stays (D wing dark fills + white text, A wing light tints + dark text in hue, boarder areas
+// outlined, floor-neighbours never sharing a hue); the hues are re-tuned to the brand's saturation and lightness — the
+// brand's own blue, green, amber-dk and teal plus four quiet relatives (brick, plum, rose, slate) — so they sit with the
+// semantic colours instead of beside them. Used on unit badges only.
 const UNIT_BADGE_783 = {
-  '6N': 'D', '7N': 'D', '8N': 'D', '8S': 'D', '9N': 'D', '9S': 'D', '10N': 'D', '10S': 'D',
-  '3A': 'A', '4A': 'A', '5A': 'A', '6A': 'A', '7A': 'A', '3C': 'A', '4C': 'A',
-  'ED100': 'B', 'ED200': 'B', '6S': 'B', '7S': 'B'
+  // D wing, floor order — { bg } (white text)
+  '6N': { bg: '#3b6cb7' }, '7N': { bg: '#a84848' }, '8N': { bg: '#2b7a48' }, '8S': { bg: '#6f4f99' }, '9N': { bg: '#b45309' }, '9S': { bg: '#a64a78' }, '10N': { bg: '#56707e' }, '10S': { bg: '#0b7070' },
+  // A wing, floor order — { bg, fg }
+  '3A': { bg: '#d9e6f6', fg: '#2a4d80' }, '4A': { bg: '#f5dde2', fg: '#7a2f40' }, '5A': { bg: '#d8efe0', fg: '#1f5c36' }, '6A': { bg: '#e6dff3', fg: '#4a3370' }, '7A': { bg: '#fbe3bf', fg: '#7c3a12' }, '3C': { bg: '#f5efc8', fg: '#6a5a12' }, '4C': { bg: '#ebe6de', fg: '#4a4038' },
+  // boarder areas — { line } (outlined, white fill)
+  'ED100': { line: '#3b6cb7' }, 'ED200': { line: '#b45309' }, '6S': { line: '#2b7a48' }, '7S': { line: '#6f4f99' }
 };
 function _unitBadgeStyle783(u){
-  const w = UNIT_BADGE_783[u];
-  if(w === 'D') return 'background:var(--teal);color:#fff';
-  if(w === 'A') return 'background:var(--teal-lt);color:var(--teal-dk);border-color:var(--teal-mid)';
-  if(w === 'B') return 'background:#fff;color:var(--teal);border-color:var(--teal)';
-  return 'background:var(--grey);color:#fff';
+  const c = UNIT_BADGE_783[u];
+  if(!c) return 'background:var(--grey);color:#fff';
+  if(c.line) return `background:#fff;color:${c.line};border-color:${c.line}`;
+  return `background:${c.bg};color:${c.fg || '#fff'}`;
+}
+// 862 (Tomas, Dec 19 8:15 AM: "attention could get its own day and noc hues that flows within the Day and Noc family"): attention is
+// the shift's family in its DEEP register — t2 fill, dk border, dk text — so a ⚠ banner, a staged row or a partial cell on a Noc
+// screen is blue and on a Day screen amber, each a step deeper than the shift's selected tone. Other = teal. Shift-less
+// housekeeping (edit-mode bar, unsaved dots, the import pills) stays amber. lt/ac are the family's LIGHT register for an action.
+function _attn862(shift){
+  if(shift === 'Noc') return { bg: 'var(--blue-t2)', bd: 'var(--blue-dk)', fg: 'var(--blue-dk)', lt: 'var(--blue-lt)', ac: 'var(--blue)' };
+  if(shift === 'Day') return { bg: 'var(--amber-t2)', bd: 'var(--amber-dk)', fg: 'var(--amber-dk)', lt: 'var(--amber-lt)', ac: 'var(--amber)' };
+  return { bg: 'var(--teal-mid)', bd: 'var(--teal-dk)', fg: 'var(--teal-dk)', lt: 'var(--teal-lt)', ac: 'var(--teal)' };
 }
 function _unitBadge777(u){
   return `<span class="ubadge777" style="${_unitBadgeStyle783(u)}">${escHTML(unitLabel708(u))}</span>`; // 778: fixed per unit · 783: fill, light fill or outline by wing
@@ -2967,7 +2981,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-860'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-862'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9498,9 +9512,7 @@ async function _loadSlotsCore(silent=false, opts={}){
           // a mid-shift LOSS (BN went unavailable) stays amber — a
           // change-of-plans warning for nurses holding booked breaks.
           if(hasInactiveMain){
-            banner.style.background = 'var(--amber-lt)';
-            banner.style.borderColor = 'var(--amber)';
-            banner.style.color = 'var(--amber-dk)';
+            { const _a = _attn862(typeof shift === 'string' ? shift : S.shift); banner.style.background = _a.bg; banner.style.borderColor = _a.bd; banner.style.color = _a.fg; } // 862
             banner.innerHTML = `&#x26a0;&#xfe0f; Unfortunately, <strong>${escHTML(S.unit)}</strong>'s Break Nurse is currently not available.${_upcomingNote2}`;
           } else {
             banner.style.background = 'var(--bg-alt,var(--grey-lt))';
@@ -9510,9 +9522,7 @@ async function _loadSlotsCore(silent=false, opts={}){
           }
         } else {
           setNameCardEnabled(true);
-          banner.style.background = 'var(--amber-lt)';
-          banner.style.borderColor = 'var(--amber)';
-          banner.style.color = 'var(--amber-dk)';
+          { const _a = _attn862(typeof shift === 'string' ? shift : S.shift); banner.style.background = _a.bg; banner.style.borderColor = _a.bd; banner.style.color = _a.fg; } // 862
           const _limMsg2 = _limTime2 ? `has limited Break Relief until ${_limTime2}` : 'has limited Break Relief';
           banner.innerHTML = `&#x26a0;&#xfe0f; <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> ${_limMsg2}${_upcomingNote2}`;
         }
@@ -9586,9 +9596,7 @@ async function _loadSlotsCore(silent=false, opts={}){
         } else {
           // Still within overlap window — amber
           banner.style.display = 'block';
-          banner.style.background = 'var(--amber-lt)';
-          banner.style.borderColor = 'var(--amber)';
-          banner.style.color = 'var(--amber-dk)';
+          { const _a = _attn862(typeof shift === 'string' ? shift : S.shift); banner.style.background = _a.bg; banner.style.borderColor = _a.bd; banner.style.color = _a.fg; } // 862
           banner.innerHTML = `&#x26a0;&#xfe0f; <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> only has Break Relief until ${_lastSlot ? fmt12(_lastSlot) : (shift==='Noc'?'8:00 PM':'8:00 AM')}${_upcoming}`;
         }
       } else if(_limitedPinned.length && !staffWindowClosed){
@@ -9599,9 +9607,7 @@ async function _loadSlotsCore(silent=false, opts={}){
         // impossible by construction. House "limited" register.
         setNameCardEnabled(true);
         banner.style.display = 'block';
-        banner.style.background = 'var(--amber-lt)';
-        banner.style.borderColor = 'var(--amber)';
-        banner.style.color = 'var(--amber-dk)';
+        { const _a = _attn862(typeof shift === 'string' ? shift : S.shift); banner.style.background = _a.bg; banner.style.borderColor = _a.bd; banner.style.color = _a.fg; } // 862
         const _pinT = [..._limitedPinned].sort((a,b) => sortKey(normSlot(a.SlotTime), shift) - sortKey(normSlot(b.SlotTime), shift))
           .map(b => fmt12(normSlot(b.SlotTime)));
         banner.innerHTML = `&#x26a0;&#xfe0f; <strong>${escHTML(S.unit)} ${escHTML(shift)}</strong> — limited coverage: booked break${_pinT.length!==1?'s':''} at ${escHTML([...new Set(_pinT)].join(' & '))} covered · no break nurse for new sign-ups.${_upcomingNote2}`;
@@ -9613,9 +9619,7 @@ async function _loadSlotsCore(silent=false, opts={}){
         // Build 361: the whole none-family — muted 😒 for plain no-coverage,
         // amber ⚠ for a mid-shift loss.
         if(hasInactiveMain){
-          banner.style.background = 'var(--amber-lt)';
-          banner.style.borderColor = 'var(--amber)';
-          banner.style.color = 'var(--amber-dk)';
+          { const _a = _attn862(typeof shift === 'string' ? shift : S.shift); banner.style.background = _a.bg; banner.style.borderColor = _a.bd; banner.style.color = _a.fg; } // 862
           banner.innerHTML = `&#x26a0;&#xfe0f; Unfortunately, <strong>${escHTML(S.unit)}</strong>'s Break Nurse is currently not available.${_upcomingNote2}`;
         } else {
           banner.style.background = 'var(--bg-alt,var(--grey-lt))';
@@ -10216,8 +10220,7 @@ async function _loadSlotsCore(silent=false, opts={}){
         rowStyle  = 'background:var(--red-lt);border-color:var(--red-mid);opacity:0.7';
         timeStyle = 'color:var(--muted);text-decoration:line-through';
       } else if(isTransferStaged){
-        rowStyle  = 'background:var(--amber-lt);border-color:var(--amber-mid)';
-        timeStyle = 'color:var(--amber-dk);font-weight:700';
+        { const _a = _attn862(BNS.shift); rowStyle = `background:${_a.bg};border-color:${_a.bd}`; timeStyle = `color:${_a.fg};font-weight:700`; } // 862
       } else if(isPending){
         rowStyle  = 'border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-mid)';
         timeStyle = 'color:var(--teal-dk);font-weight:700';
@@ -11075,7 +11078,7 @@ function _renderSingleSlotRow(slot){
   const cls = isMine?'mine':isTaken?'taken':isPending?'mine':canClaim?'open':'locked';
   let rowStyle = '';
   if(isCancelStaged)        rowStyle = 'background:var(--red-lt);border-color:var(--red-mid);opacity:0.7';
-  else if(isTransferStaged) rowStyle = 'background:var(--amber-lt);border-color:var(--amber-mid)';
+  else if(isTransferStaged){ const _a = _attn862(BNS.shift); rowStyle = `background:${_a.bg};border-color:${_a.bd}`; } // 862
   else if(isPending)        rowStyle = 'border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-mid)';
   const timeStyle = isCancelStaged ? 'color:var(--muted);text-decoration:line-through'
                   : isTransferStaged ? 'color:var(--amber-dk);font-weight:700'
@@ -11986,9 +11989,7 @@ async function loadOtherSlots(silent=false){
       if(allEntries.length === 0){
         setNameCardEnabled(false);
         banner.style.display = 'block';
-        banner.style.background = 'var(--amber-lt)';
-        banner.style.borderColor = 'var(--amber)';
-        banner.style.color = 'var(--amber-dk)';
+        { const _a = _attn862(typeof shift === 'string' ? shift : S.shift); banner.style.background = _a.bg; banner.style.borderColor = _a.bd; banner.style.color = _a.fg; } // 862
         banner.innerHTML = `&#x26a0;&#xfe0f; <strong>${escHTML(S.unit)}</strong> has no available Break Relief`;
       } else {
         setNameCardEnabled(true);
@@ -12114,8 +12115,7 @@ function renderOtherSlotsFromCache(){
           timeStyle = 'color:var(--muted);text-decoration:line-through';
           nameCell = `<span style="color:var(--muted)">Will cancel · ${formatNurse(curName)} · SUBMIT below</span>`;
         } else if(isTransferStaged){
-          rowStyle += 'background:var(--amber-lt);border:1.5px solid var(--amber-mid)';
-          timeStyle = 'color:var(--amber-dk);font-weight:700';
+          { const _a = _attn862(BNS.shift); rowStyle += `background:${_a.bg};border:1.5px solid ${_a.bd}`; timeStyle = `color:${_a.fg};font-weight:700`; } // 862
           const newDisplay = escHTML(toTitleCase(transferData.newFirst)) /* 563: name only; 665: escaped */;
           nameCell = `<span style="color:var(--amber-dk)">→ Transfer to ${newDisplay} · SUBMIT below</span>`;
         } else {
@@ -14343,8 +14343,8 @@ function promptAbsorptionChoice(bnName, uncovered, otherBNs, ctx){
         const row = document.createElement('div');
         row.style.cssText = `display:grid;grid-template-columns:1fr 150px;gap:10px;align-items:center;`
           + `padding:10px 12px;border-radius:10px;margin-bottom:8px;`
-          + `border:1px solid ${isCancel ? 'var(--amber)' : 'var(--border)'};`
-          + `background:${isCancel ? 'var(--amber-lt)' : 'white'};`
+          + `border:1px solid ${isCancel ? _attn862(shift).bd : 'var(--border)'};`
+          + `background:${isCancel ? _attn862(shift).bg : 'white'};` // 862
           + (wasReverted ? 'animation:absorbFlash 1.2s ease-out;' : '');
 
         // left: unit + times + nurse (+ reverted note)
@@ -15245,8 +15245,8 @@ async function _loadSummaryInner(mySeq, ctx){
     allRows.forEach(({ b, kind }) => {
       if(kind === 'bn'){
         // Build 605 (Tomas): a BN's own break is not on a unit — the mug replaces the unit chip.
-        html += `<div class="summ-row" style="background:var(--amber-lt);border-color:var(--amber-mid)">
-          <div class="summ-time" style="color:var(--amber-dk)">${fmt12(b.SlotTime)}</div>
+        html += `<div class="summ-row" style="background:${_attn862(shift).lt};border-color:${_attn862(shift).ac}">
+          <div class="summ-time" style="color:${_attn862(shift).fg}">${fmt12(b.SlotTime)}</div>
           <div class="summ-unit" style="background:transparent;padding:0;font-size:1rem" title="BN break">☕</div>
           <div class="summ-nurse" style="color:var(--muted);font-style:italic">${firstName(b.NurseName)}</div>
           <div class="summ-bn" style="color:var(--muted)">BN break</div>
@@ -21313,7 +21313,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
               actionHtml = `<button class="btn btn-ghost btn-sm" onclick="stageAddBreak('${slot}','${esc(rotationUnit || '')}')" style="color:var(--muted)">↺ Undo</button>`;
               extraStyle = 'background:var(--teal-lt);border:1.5px solid var(--teal);';
             } else {
-              actionHtml = `<button class="btn btn-sm" style="background:var(--day-lt);color:var(--day);font-weight:600" onclick="stageAddBreak('${slot}','${esc(rotationUnit || '')}')">+ My Break</button>`;
+              actionHtml = `<button class="btn btn-sm" style="background:${_attn862(BNS.shift).lt};color:${_attn862(BNS.shift).ac};font-weight:600" onclick="stageAddBreak('${slot}','${esc(rotationUnit || '')}')">+ My Break</button>`;
               extraStyle = 'background:var(--grey-lt);';
             }
           } else {
@@ -21525,7 +21525,7 @@ function _renderBNConfirmBody(wrap, list, scheds, allBookings, notifyState, dt, 
                 ? `<button class="btn btn-ghost btn-sm" onclick="toggleUnclaimedExpand('${slot}')">+ Log</button>`
                 : '';
               actionHtml = `${claimBtn}
-                <button class="btn btn-sm" style="background:var(--day-lt);color:var(--day);font-weight:600" onclick="stageAddBreak('${slot}','${esc(rotationUnit || '')}')">+ My Break</button>`;
+                <button class="btn btn-sm" style="background:${_attn862(BNS.shift).lt};color:${_attn862(BNS.shift).ac};font-weight:600" onclick="stageAddBreak('${slot}','${esc(rotationUnit || '')}')">+ My Break</button>`;
             }
           }
         }
@@ -23640,7 +23640,7 @@ function _wgRenderStack(){
     if(data === 'failed' || !data) return head + `<div class="empty" style="padding:8px 0">Couldn't read this week. <button type="button" class="btn btn-ghost btn-sm" onclick="_wgLoadStack(_wgLoadSeq)">Try again</button></div>`;
     const _dev = _wgDevMapFor(data.rows || []); // Build 553
     const cell = (n, d) => { const c = data.cells[`${n}|${d}`]; const isNoc = c && c.shift === 'Noc'; const isPart = c && c.startTime && Number(c.hours) > 0 && Number(c.hours) < 12;
-      const bg = !c ? 'var(--bg)' : isPart ? 'var(--amber-lt)' : isNoc ? 'var(--blue-lt)' : 'var(--amber-lt)'; const bd = !c ? 'var(--border)' : isPart ? 'var(--amber)' : isNoc ? 'var(--blue)' : 'var(--amber)'; const fg = !c ? 'var(--muted)' : isPart ? 'var(--amber-dk)' : isNoc ? 'var(--blue-dk)' : 'var(--amber-dk)';
+      const _a = _attn862(isNoc ? 'Noc' : 'Day'); const bg = !c ? 'var(--bg)' : isPart ? _a.bg : _a.lt; const bd = !c ? 'var(--border)' : isPart ? _a.bd : _a.ac; // 862 const fg = !c ? 'var(--muted)' : isPart ? 'var(--amber-dk)' : isNoc ? 'var(--blue-dk)' : 'var(--amber-dk)';
       return `<button type="button" onclick="wgGoWeek('${wk}','${escJS(n)}','${d}')" title="Edit the week of ${Number(wk.slice(5, 7))}/${Number(wk.slice(8, 10))}" style="width:100%;min-height:46px;border:1.5px solid ${bd};border-radius:10px;background:${bg};color:${fg};font-size:.78rem;font-weight:600;cursor:pointer;padding:5px 4px;line-height:1.25;position:relative;opacity:${c && c.inactive ? '.5' : '.9'}">${_wgCellHtml(c, d)}${(c && !c.orientation && !c.inactive && !isPart) ? _wgDevBadge(_dev[`${d}|${c.shift}`], n) : ''}${(c && data.dups && data.dups.has(`${n}|${d}`)) ? _wgDupBadge() : ''}</button>`; };
     const formerNames = _wgFilter.size ? [] : [...new Set(Object.keys(data.former || {}).map(k => k.split('|')[0]))].sort((a, b) => bnDisplayName(a).localeCompare(bnDisplayName(b)));
     const fcell = (n, d) => { const c = (data.former || {})[`${n}|${d}`]; return c ? `<div style="min-height:46px;display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);color:var(--muted);font-size:.78rem;font-weight:600;padding:5px 4px;line-height:1.25;opacity:.8"><div>${_wgCellHtml(c, d)}</div></div>` : '<div></div>'; };
@@ -24020,8 +24020,8 @@ function wgRender(){
     const c = _wgCells[`${n}|${d}`];
     const ed = Object.prototype.hasOwnProperty.call(_wgEdits, `${n}|${d}`); // Build 488: unsaved change
     const isNoc = c && c.shift === 'Noc'; const isPart = c && c.startTime && Number(c.hours) > 0 && Number(c.hours) < 12;
-    const bg = !c ? 'var(--bg)' : isPart ? 'var(--amber-lt)' : isNoc ? 'var(--blue-lt)' : 'var(--amber-lt)';
-    const bd = !c ? 'var(--border)' : isPart ? 'var(--amber)' : isNoc ? 'var(--blue)' : 'var(--amber)';
+    const _a = _attn862(isNoc ? 'Noc' : 'Day'); const bg = !c ? 'var(--bg)' : isPart ? _a.bg : _a.lt; // 862
+    const bd = !c ? 'var(--border)' : isPart ? _a.bd : _a.ac;
     const fg = !c ? 'var(--muted)' : isPart ? 'var(--amber-dk)' : isNoc ? 'var(--blue-dk)' : 'var(--amber-dk)';
     const esc = escJS(n); // Build 665
     return `<button type="button" onclick="wgTap('${esc}','${d}')" style="width:100%;min-height:46px;border:${ed ? `2px dashed ${c ? bd : 'var(--amber)'}` : `1.5px solid ${bd}`};border-radius:10px;background:${bg};color:${fg};font-size:.78rem;font-weight:600;cursor:pointer;padding:5px 4px;line-height:1.25;position:relative${c && c.inactive ? ';opacity:.55' : ''}">${_wgCellHtml(c, d)}${(c && !ed && !c.orientation && !c.inactive && !isPart) ? _wgDevBadge(_dev[`${d}|${c.shift}`], n) : ''}${(c && _wgDups.has(`${n}|${d}`)) ? _wgDupBadge() : ''}</button>`; // 551: out cells dim; 553: ⚖; 556: ⚠2
@@ -24144,11 +24144,11 @@ function _wgChooser(name, date){
           ${_canUnavail ? `<button type="button" class="btn btn-ghost btn-sm" id="wgcUnavail" style="flex:1;color:var(--red)" title="Start the coverage flow for this shift">🏠 Unavailable</button>` : ''}
         </div>
       </div>` : ''}
-      ${_wgDup ? `<div style="margin:2px 0 10px;padding:10px 12px;border:1.5px solid var(--amber);background:var(--amber-lt);border-radius:10px">
+      ${_wgDup ? `<div style="margin:2px 0 10px;padding:10px 12px;border:1.5px solid ${_attn862(cur.shift).bd};background:${_attn862(cur.shift).bg};border-radius:10px">
         <div style="font-size:.78rem;color:var(--amber-dk);line-height:1.4;margin-bottom:8px">⚠ Two rows on the sheet for this shift — Sign Up lights both sets of units. The grid shows the newest.</div>
         <button type="button" class="btn btn-ghost btn-sm" id="wgcDedupe" style="width:100%;color:var(--amber-dk);border-color:var(--amber)">🧹 Remove the duplicate (keep the newest)</button>
       </div>` : ''}
-      ${_wgDev ? `<div style="margin:2px 0 10px;padding:10px 12px;border:1.5px solid var(--amber-mid);background:var(--amber-lt);border-radius:10px">
+      ${_wgDev ? `<div style="margin:2px 0 10px;padding:10px 12px;border:1.5px solid ${_attn862(cur.shift).bd};background:${_attn862(cur.shift).bg};border-radius:10px">
         <div style="font-size:.78rem;color:var(--amber-dk);line-height:1.4;margin-bottom:8px">⚖ ${escHTML(_wgDev.msg)}</div>
         <button type="button" class="btn btn-ghost btn-sm" id="wgcRebal" style="width:100%;color:var(--amber-dk);border-color:var(--amber-mid)" title="Re-deal this shift's full-shift nurses to the settings' count. Only before the shift opens to staff.">⚖ Rebalance this shift</button>
       </div>` : ''}
