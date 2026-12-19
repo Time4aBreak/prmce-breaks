@@ -939,15 +939,15 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
         </div>
       </div>
       <div id="wgBody" style="display:block;margin-top:12px"><!-- Build 539 (Tomas): open by default; the first read runs when the Schedule tab is shown -->
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <!-- 866 (Tomas, Dec 19 9:46 AM): the Weeks selector is gone (always two weeks), the ‹ date › group is centred with
+             Discard unsaved pinned right (wrapping under it on a phone), and the nurse pills are a centred row with no label. -->
+        <div class="set-fold858" style="display:flex;align-items:center;justify-content:center;gap:8px;position:relative;margin-bottom:10px">
           <button type="button" class="btn btn-ghost btn-sm" onclick="wgShiftWeek(-1)" title="Previous week">‹</button>
           <input type="date" id="wgWeekPick" aria-label="Week" onchange="wgSetWeek(this.value)" style="font-size:.9rem;padding:6px 8px;width:auto"/>
           <button type="button" class="btn btn-ghost btn-sm" onclick="wgShiftWeek(1)" title="Next week">›</button>
-          <span style="display:inline-flex;align-items:center;gap:4px;margin-left:6px"><span style="font-size:.72rem;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase">Weeks</span><span id="wgWeeksToggle" style="display:inline-flex;gap:4px"></span></span><!-- Build 530 -->
-          <span style="flex:1"></span>
-          <button type="button" id="wgClearBtn" class="btn btn-ghost btn-sm" onclick="wgClearWeek()" disabled style="opacity:.5">↺ Discard unsaved</button>
+          <button type="button" id="wgClearBtn" class="btn btn-ghost btn-sm set-foldR858" onclick="wgClearWeek()" disabled style="opacity:.5">↺ Discard unsaved</button>
         </div>
-        <div id="wgFilter" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div><!-- Build 529: nurse filter (a view, not an edit) -->
+        <div id="wgFilter" style="display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div><!-- Build 529: nurse filter (a view, not an edit) · 866: centred, no label -->
         <div id="wgGrid" style="overflow-x:auto"></div>
         <div id="wgStack"></div><!-- Build 530: the weeks after the active one, read-only; tap a cell to make that week active -->
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap">
@@ -2983,7 +2983,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-865'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-866'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -23609,7 +23609,7 @@ let _wgFilter = new Set(); try { const f = JSON.parse(localStorage.getItem('bnWe
 // Editing, the draft, kept cells and the removal set stay single-week — nothing in that model changes.
 // Build 569 (Tomas): every device starts at 4 weeks — the current week active, the next three stacked below. The toggle
 // still remembers a per-device choice, under a new key so devices that had "1" stored start at the new default.
-let _wgWeeks = 4; try { const w = parseInt(localStorage.getItem('bnWeeklyGridWeeks2') || '4', 10); if([1, 2, 4].includes(w)) _wgWeeks = w; } catch(e){}
+let _wgWeeks = 2; // 866: always two weeks — the 530 selector (1 / 2 / 4, remembered per device) is gone; the stored choice is ignored
 let _wgStackData = {}; // week → {cells, former} | 'loading' | 'failed'
 // Build 531: tapping a stacked cell makes that week active AND brings the active grid into view — otherwise the
 // page kept its scroll height while the stack shrank, and landed on whatever card was now at that height.
@@ -23622,7 +23622,7 @@ let _wgPendingTap = null;
 function wgGoWeek(wk, name, date){ _wgScrollAfterRender = true; _wgPendingTap = (name && date) ? { name, date, wk } : null; const seed = _wgStackData[wk]; return wgSetWeek(wk, (seed && typeof seed === 'object') ? seed : undefined); } // Build 536: seeded from the stack
 function _wgScrollToBar(){ const pick = document.getElementById('wgWeekPick'); const row = pick && pick.parentElement; if(row && row.scrollIntoView) row.scrollIntoView({ block: 'start' }); }
 function wgSetWeeks(n){ _wgWeeks = n; try { localStorage.setItem('bnWeeklyGridWeeks2', String(n)); } catch(e){} _wgRenderWeeksToggle(); _wgLoadStack(_wgLoadSeq); }
-function _wgRenderWeeksToggle(){ const t = document.getElementById('wgWeeksToggle'); if(!t) return; t.innerHTML = [1, 2, 4].map(n => `<button type="button" class="bn-pill${_wgWeeks === n ? ' active' : ''}" onclick="wgSetWeeks(${n})" style="padding:3px 9px">${n}</button>`).join(''); }
+function _wgRenderWeeksToggle(){ /* 866: the 530 Weeks toggle (1 / 2 / 4) is gone from the markup — kept as a no-op for its callers */ }
 async function _wgLoadStack(seq, quiet){
   const host = document.getElementById('wgStack'); if(!host) return;
   if(_wgWeeks <= 1 || !_wgWeek){ _wgStackData = {}; host.innerHTML = ''; return; }
@@ -23667,7 +23667,7 @@ function _wgRenderFilter(names){
   const row = document.getElementById('wgFilter'); if(!row) return;
   const valid = new Set(names); [..._wgFilter].forEach(n => { if(!valid.has(n)) _wgFilter.delete(n); });
   const pills = names.map(n => `<button type="button" class="bn-pill${_wgFilter.has(n) ? ' active' : ''}" onclick="wgToggleFilter('${escJS(n)}')">${escHTML(bnDisplayName(n))}</button>`).join('');
-  row.innerHTML = `<span style="font-size:.74rem;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin-right:2px">Filter:</span>${pills}${_wgFilter.size ? '<button type="button" class="bn-pill" onclick="wgClearFilter()" style="font-style:italic">Clear</button>' : ''}`;
+  row.innerHTML = `${pills}${_wgFilter.size ? '<button type="button" class="bn-pill" onclick="wgClearFilter()" style="font-style:italic">Clear</button>' : ''}`; // 866: no "Filter:" label
 }
 let _wgBaseState = 'loading'; // 'loading' | 'ok' | 'failed'
 let _wgLoadSeq = 0;          // a slow read for a week you already left must not paint
