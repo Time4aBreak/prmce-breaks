@@ -404,15 +404,20 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
      header shares the cap so the ‹ › arrows align with the grid edges. */
   .cal-hd,.cal-grid,.cal-caption{max-width:420px;margin-left:auto;margin-right:auto}
   /* 831: the Productivity Log header — equal buttons in a centred grid; My hours as a centred pair of selects */
+  /* 864 (Tomas, Dec 19 9:01 AM, the log header on the laptop: the four in one row clipped "Mark Tomas unavailable"; "center
+     Productivity Log and have the two rows of 2 buttons and make Start and End the same size as the other buttons stacked in
+     the same columns"): two columns at every width — the phone's 2 + 2 everywhere — and the hours block is the same grid, so
+     Start and End are 44px cells under the buttons' columns; the label and ✕ Clear hours span both, centred. The top Submit
+     all as Taken is gone (the bottom row keeps it). */
   .prodlog-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:760px;margin-left:auto;margin-right:auto}
-  @media (min-width:640px){ .prodlog-action-row{grid-template-columns:repeat(4,minmax(0,1fr))} }
-  .prodlog-action-row .btn{width:100%;justify-content:center;text-align:center;font-size:.82rem;padding:9px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+  .prodlog-action-row .btn{width:100%;justify-content:center;text-align:center;font-size:.82rem;padding:6px 8px;white-space:normal;line-height:1.15;min-height:44px;margin:0}
   .prodlog-action-row .btn-success{grid-column:1 / -1} /* Submit all as Taken: the primary, full width under the four */
-  @media (max-width:639px){ .prodlog-action-row .btn{white-space:normal;font-size:.8rem;line-height:1.15;min-height:46px;padding:6px 6px} } /* a phone cell wraps its label instead of clipping it */
-  .bnhours831{display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:12px}
-  .bnhours831-row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .bnhours831{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:760px;margin:0 auto 12px}
+  .bnhours831 > .bnhours831-hd,.bnhours831 > .btn{grid-column:1 / -1;justify-self:center}
   .bnhours831-f{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.68rem;color:var(--muted);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-  .bnhours831-f select{font-size:.9rem;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);min-width:142px;text-align:center}
+  .bnhours831-f{width:100%}
+  .bnhours831-f select{width:100%;min-height:44px;font-size:.82rem;padding:6px 10px;border-radius:8px;border:1.5px solid var(--border);background:var(--card);color:var(--text);text-align:center;text-align-last:center}
+  @media (max-width:640px){ .bnhours831-f select{font-size:14px !important;padding:6px 2px 6px 4px} } /* under the 16px zoom-guard "— 1600 (scheduled) —" clips in a half-width cell; 14px + lean padding fits (a select picker, not a typing field) */
   /* 829/830: the Breakers "who + when" card — one centred column: the name, the shift pill, the nurse's month (wider, bigger cells) */
   .bnwho829{display:flex;flex-direction:column;align-items:center;gap:16px}
   .bnwho829-top{width:100%;max-width:440px;text-align:center}
@@ -723,7 +728,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
       <!-- Confirm staff breaks -->
       <div id="bnConfirmWrap" style="display:none">
         <div class="card">
-          <div class="bn-card-hd" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+          <div class="bn-card-hd" style="display:flex;align-items:center;justify-content:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
             <div class="card-label" style="margin:0;display:flex;align-items:center;gap:8px">
               <span>📋 Productivity Log</span>
               <span id="prodLogCount" style="display:none;font-size:.72rem;font-weight:600;color:var(--teal-dk);background:var(--teal-mid);padding:2px 8px;border-radius:10px"></span>
@@ -741,7 +746,6 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
             <button class="btn btn-ghost btn-sm" onclick="this.disabled=true;this.textContent='Setting…';resetShiftToDefault().finally(()=>{this.disabled=false;this.textContent='Set to My Normal Breaks'})">Set to My Normal Breaks</button>
             <button class="btn btn-ghost btn-sm self-avail-btn" style="color:var(--red)" onclick="const _b=this;_b.disabled=true;_b.textContent='Processing…';toggleSelfAvailability().finally(()=>{_b.disabled=false})">🏠 Mark unavailable</button>
             <button class="btn btn-ghost btn-sm" onclick="const _b=this;_b.disabled=true;_b.textContent='Checking…';bnUnitSwap().finally(()=>{_b.disabled=false;_b.textContent='⇄ Unit Swap'})">⇄ Unit Swap</button><!-- Build 638 (Tomas): a unit declines coverage mid-shift -->
-            <button class="btn btn-success btn-sm" onclick="this.disabled=true;this.textContent='Saving…';confirmAllBreaks().finally(()=>{this.disabled=false;this.textContent='Submit all as Taken'})">Submit all as Taken</button>
           </div>
 
           <!-- Start-time selector — for late-arrival BNs. Defaults to "full shift". Setting a value gates pre-shift slots from
@@ -751,14 +755,12 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
                start edge has done since 617/619: claims on her stream after it go through the cancel-or-transfer dialog, her
                breaks after it are removed, Sign Up stops offering the slots (bnEnd_ key, read beside bnStart_), and the log
                shows the rows outside her hours without actions. Clear hours clears both. -->
-          <div class="bnhours831">
-            <div style="font-size:.8rem;color:var(--muted)">🕐 My hours</div>
-            <div class="bnhours831-row">
-              <label class="bnhours831-f"><span>Start</span>
-                <select id="bnStartTime" onchange="onBNStartTimeChange()"><option value="">— full shift —</option></select></label>
-              <label class="bnhours831-f"><span>End</span>
-                <select id="bnEndTime" onchange="onBNEndTimeChange()"><option value="">— shift end —</option></select></label>
-            </div>
+          <div class="bnhours831"><!-- 864: the same two columns as the buttons; Start and End are cells -->
+            <div class="bnhours831-hd" style="font-size:.8rem;color:var(--muted)">🕐 My hours</div>
+            <label class="bnhours831-f"><span>Start</span>
+              <select id="bnStartTime" onchange="onBNStartTimeChange()"><option value="">— full shift —</option></select></label>
+            <label class="bnhours831-f"><span>End</span>
+              <select id="bnEndTime" onchange="onBNEndTimeChange()"><option value="">— shift end —</option></select></label>
             <button class="btn btn-ghost btn-sm" onclick="clearBNHours831()" style="font-size:.75rem;border:0;background:transparent;color:var(--teal-dk);font-weight:700">✕ Clear hours</button><!-- Build 535 (Tomas) · 831: both -->
           </div>
           <!-- Build 628 (Tomas, option B): one half of a straddling partial says where the other half is -->
@@ -2981,7 +2983,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-863'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-864'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
