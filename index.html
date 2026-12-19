@@ -2981,7 +2981,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-862'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-863'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -15245,10 +15245,17 @@ async function _loadSummaryInner(mySeq, ctx){
     allRows.forEach(({ b, kind }) => {
       if(kind === 'bn'){
         // Build 605 (Tomas): a BN's own break is not on a unit — the mug replaces the unit chip.
+        // 863 (Tomas, Dec 19 8:30 AM, Tess's 0655/0715/0735 on both the Noc and the Day board: "are Tess rows referring to the
+        // same slots?" → "for both day and Noc could use the overlap marker"): one record shows on both boards when it falls in
+        // an overlap window, so the row says which — the same words on either board: "morning overlap" (06:30 to
+        // getDayOverlapMax) or "evening overlap" (18:30–20:00), as a muted suffix after the name so it survives the phone's
+        // three-column row (the "BN break" column is hidden ≤500px). Outside the windows nothing is added.
+        const _m863 = toMin(b.SlotTime), _am = getOverlapRange('Day'), _pm = getOverlapRange('Noc');
+        const _ov863 = (_m863 >= _am.min && _m863 < _am.max) ? ' · morning overlap' : (_m863 >= _pm.min && _m863 < _pm.max) ? ' · evening overlap' : '';
         html += `<div class="summ-row" style="background:${_attn862(shift).lt};border-color:${_attn862(shift).ac}">
           <div class="summ-time" style="color:${_attn862(shift).fg}">${fmt12(b.SlotTime)}</div>
           <div class="summ-unit" style="background:transparent;padding:0;font-size:1rem" title="BN break">☕</div>
-          <div class="summ-nurse" style="color:var(--muted);font-style:italic">${firstName(b.NurseName)}</div>
+          <div class="summ-nurse" style="color:var(--muted);font-style:italic">${firstName(b.NurseName)}${_ov863 ? `<span style="font-size:.75rem;font-style:normal;opacity:.85">${_ov863}</span>` : ''}</div>
           <div class="summ-bn" style="color:var(--muted)">BN break</div>
         </div>`;
       } else {
