@@ -176,6 +176,7 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
    between blocks is needed maybe even with a faint grey line" → C, "slightly wider gap"): the first row after a jump in time
    stands off with a hairline in the space — every real gap, whatever hides the slots between (an own break, a cross-unit booking) */
 #slotsList .slot-row.gap800{margin-top:32px;position:relative}
+#slotsList .slot-row.lone869-row{border-color:var(--amber);background:var(--amber-lt)} #slotsList .lone869{color:var(--amber-dk);font-weight:700} /* 869: the slot the staged picks would strand */
 #slotsList .slot-row.gap800::before{content:"";position:absolute;left:12px;right:12px;top:-18px;border-top:1px solid #d4dedb}
 /* 774: a submitted run (same nurse, consecutive slots) reads as one break — merged card, the name once on the first row with its
    length, the other rows keep their height but show nothing; the owner (name + code in) sees every row's time and Manage */
@@ -2983,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-867'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-870'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10741,7 +10742,21 @@ function _paintRuns774(){
     if(dy > 2) [items[hp].r.querySelector('.slot-time'), items[hp].r.querySelector('.slot-name'), items[hp].r.children[2]].forEach(el => { if(el){ el.classList.add('ctr813'); el.style.transform = `translateY(${dy}px)`; } });
   });
 }
-function _paintDecor774(){ _paintRuns774(); _paintLens795(); _paintGaps800(); }
+function _paintDecor774(){ _paintRuns774(); _paintLens795(); _paintGaps800(); _paintLone869(); }
+// 869 (Tomas, Dec 19 10:29 AM: "What if here, 1455 says 'Please don't leave me all alone! 🙏'"): while the staged picks would
+// strand a slot (748's plan, computed live), that row's name cell pleads instead of its lock line; the original cell is kept
+// on the element and restored the moment the picks change. Runs with the rest of the decor after every render and repaint.
+function _paintLone869(){
+  const list = document.getElementById('slotsList'); if(!list) return;
+  let lone = new Set();
+  try { const plan = _loneGapPlan748(); if(plan && plan.lone && plan.lone.length) lone = new Set(plan.lone.map(i => plan.items[i].time)); } catch(e){}
+  list.querySelectorAll('.slot-row[data-slot]').forEach(row => {
+    const cell = row.querySelector('.slot-name'); if(!cell) return;
+    const on = lone.has(row.dataset.slot) && !row.closest('#slotHistBody690');
+    if(on && cell.dataset.orig869 === undefined){ cell.dataset.orig869 = cell.innerHTML; cell.innerHTML = '<span class="lone869">Please don\'t leave me all alone! 🙏</span>'; row.classList.add('lone869-row'); }
+    else if(!on && cell.dataset.orig869 !== undefined){ cell.innerHTML = cell.dataset.orig869; delete cell.dataset.orig869; row.classList.remove('lone869-row'); }
+  });
+}
 // Build 800: a row more than one slot after the visible row above it carries .gap800 (history rows count only when the fold is open;
 // a slot shown twice is no gap). Runs after every render and row repaint, like the rest of the decor.
 function _paintGaps800(){
@@ -10897,19 +10912,20 @@ function _loneGapPlan748(){
     // Build 750 (tell, don't fix): picks that are not one run get a NOTICE when a different arrangement of the same count in
     // that stretch could leave no lone slot; k picks in a stretch of k+1 cannot — silent. Each stretch judged on its own.
     const availAt = i => i >= 0 && (pickSet.has(i) || openAt(i));
-    const seen = new Set(), lone = [];
+    const seen = new Set(), lone = [], _ranges868 = [];
     for(const p of run){
       if(seen.has(p)) continue;
       let lo = p, hi = p, j;
       while((j = nb(lo, -1)) >= 0 && availAt(j)) lo = j;
       while((j = nb(hi, 1)) >= 0 && availAt(j)) hi = j;
+      _ranges868.push([lo, hi]);
       let k = 0; for(let i = lo; i <= hi; i++) if(pickSet.has(i)){ k++; seen.add(i); }
       if((hi - lo + 1) - k === 1) continue;
       const open = i => i >= lo && i <= hi && !pickSet.has(i);
       for(let i = lo; i <= hi; i++) if(open(i) && !open(i - 1) && !open(i + 1)) lone.push(i);
     }
     if(!lone.length) return null;
-    return { kind: 'notice', items, run, lone, slides: [] };
+    return { kind: 'notice', items, run, lone, slides: [], ranges: _ranges868 };
   }
   let lo = run[0], hi = run[run.length - 1], j;
   while((j = nb(lo, -1)) >= 0 && openAt(j)) lo = j;
@@ -10925,7 +10941,23 @@ function _loneGapPlan748(){
     if(loneAfter(new Set(moved)).length === 0) slides.push(moved);
   }
   if(!slides.length) return null;
-  return { kind: 'slide', items, run, lone: lone0, slides };
+  return { kind: 'slide', items, run, lone: lone0, slides, ranges: [[lo, hi]] };
+}
+// 868 (Tomas, Dec 19 10:16 AM, the nudge: "make the explanation dynamic to show what it prevents another nurse from taking"):
+// the open pieces a placement leaves inside the judged stretch(es), each with the longest break it still has room for
+// (1 slot → a 15, 2 → a 30, 3+ → a 45). The modal reads these out for the picks and for the slide on offer.
+function _loneGapPieces868(items, ranges, place){
+  const open = i => !items[i].multi && (!items[i].booked || items[i].cancelStaged) && !place.has(i);
+  const out = [];
+  for(const [lo, hi] of ranges){
+    let i = lo;
+    while(i <= hi){
+      if(!open(i)){ i++; continue; }
+      let j = i; while(j + 1 <= hi && open(j + 1) && Math.abs(items[j + 1].sortM - items[j].sortM) === SLOT_IV) j++;
+      out.push({ lo: i, hi: j, n: j - i + 1 }); i = j + 1;
+    }
+  }
+  return out;
 }
 function _loneGapNudge748(){
   _slid749 = false; // this submit's answer only — a failed submit must not carry the thanks into the next one
@@ -10941,8 +10973,21 @@ function _loneGapNudge748(){
     const msgEl = document.getElementById('customConfirmMsg');
     const okBtn = document.getElementById('customConfirmOk');
     const cancelBtn = document.getElementById('customConfirmCancel');
-    msgEl.innerHTML = `<div style="font-size:.95rem;font-weight:700;margin-bottom:6px">${run.length === 1 ? 'This leaves' : 'These leave'} ${escHTML(loneTxt)} on ${lone.length === 1 ? 'its' : 'their'} own.</div>` +
-      `<div style="color:var(--muted)">Single slots are less likely to be claimed and leave fewer options for others.</div>`;
+    // 868: what the picks leave for the next nurse, and what the slide would leave instead — read from the stretch itself
+    const _rng = plan.ranges || [];
+    // 869 (Tomas): "Please consider starting at [Time] instead to allow another nurse to take a [duration or duration] break."
+    const _durs = n => n >= 3 ? 'a 30 or 45' : n === 2 ? 'a 30' : 'a 15';
+    let _ask = '';
+    if(kind === 'slide'){
+      const _alt = _loneGapPieces868(items, _rng, new Set(slides[0])); const _best = Math.max(0, ..._alt.map(pc => pc.n));
+      const _starts = slides.map(sl => fmt12(items[sl[0]].time));
+      _ask = `Please consider starting at ${_starts.length > 1 ? `${_starts[0]} or ${_starts[1]}` : _starts[0]} instead to allow another nurse to take ${_durs(_best)} break.`;
+    } else {
+      const _best = Math.max(0, ..._rng.map(([lo, hi]) => hi - lo + 1 - run.filter(i => i >= lo && i <= hi).length));
+      _ask = `Please consider a different arrangement of these picks to allow another nurse to take ${_durs(_best)} break.`;
+    }
+    msgEl.innerHTML = `<div style="font-size:.95rem;font-weight:700;margin-bottom:6px">${run.length === 1 ? 'This leaves' : 'These leave'} ${escHTML(loneTxt)} on ${lone.length === 1 ? 'its' : 'their'} own. 🙏</div>` +
+      `<div style="color:var(--text)">${escHTML(_ask)}</div>`; // 870 (Tomas): the 868 "what stays open" line is gone — the ask alone
     const btnWrap = cancelBtn.parentNode;
     [...btnWrap.children].forEach(child => { if(child !== okBtn && child !== cancelBtn) child.remove(); });
     const notice = kind === 'notice'; // 750: no slide to offer — Go back (primary) or keep
