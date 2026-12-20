@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-870'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-871'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -23013,10 +23013,30 @@ function coverageRate(counts, slot, delta){
 // Build 644: fill BOTH shifts' caches from one set of rows (must cover the 90-day window). The close path and the re-deal
 // already read the schedule — they hand the rows over instead of letting the dealer read the same window again per shift.
 function primeCoverageCounts(scheds){
+  _coverageRows871 = Array.isArray(scheds) ? scheds : [];
   _coverageCountsCache['Day'] = _coverageCountsFrom(scheds, 'Day');
   _coverageCountsCache['Noc'] = _coverageCountsFrom(scheds, 'Noc');
 }
-async function getUnitCoverageCounts(shift){
+// 871 (Tomas, Dec 20 2:18–2:27 AM: "when editing a week in the middle of the remaining schedule, does the future factor into the
+// rotation distribution?" → the 90-day read had no upper bound, so later weeks counted in a single-week deal while Re-deal
+// upcoming subtracted them — the two buttons could disagree on the same week → "ok 871"): A DEAL LOOKS ONLY BACKWARD. The
+// baseline for a shift includes no row dated after the last day (Saturday) of the week being dealt; the nurse history
+// already stopped at the shift's date. Rows the overlay subtracted that lie beyond the cap are neutralised, so a capped
+// baseline is never subtracted twice. Inside a batch nothing changes — the running overlay still carries the earlier deals.
+let _coverageRows871 = [];
+const _MINUS871 = Symbol('overlayMinusRows871');
+function _weekEnd871(dateStr){ const d = new Date(`${dateStr}T12:00:00`); if(isNaN(d)) return ''; d.setDate(d.getDate() + (6 - d.getDay())); return localDate(d); }
+function _overlayForCap871(overlay, cap){
+  const rows = (overlay && overlay[_MINUS871]) || []; if(!cap || !rows.length) return overlay || {};
+  const out = Object.assign({}, overlay); let any = false;
+  rows.forEach(r => { if(!(String(r.ShiftDate || r.date || '') > cap)) return; any = true;
+    const sh = r.ShiftType || r.shift; let units = Array.isArray(r.units) ? r.units : null; if(!units){ try { units = JSON.parse(r.Units || '[]'); } catch(e){ units = []; } }
+    if(units.includes('3C') || units.includes('4C') || units.includes('C_PAIR')) out[`C_PAIR|${sh}`] = (out[`C_PAIR|${sh}`] || 0) + 1;
+    units.forEach(u => { if(u !== '3C' && u !== '4C' && u !== 'C_PAIR' && ALL_COVERAGE_SLOTS.includes(u)) out[`${u}|${sh}`] = (out[`${u}|${sh}`] || 0) + 1; }); });
+  return any ? out : overlay;
+}
+async function getUnitCoverageCounts(shift, cap){
+  if(cap){ await getUnitCoverageCounts(shift); const k = `${shift}|${cap}`; if(!_coverageCountsCache[k]) _coverageCountsCache[k] = _coverageCountsFrom(_coverageRows871.filter(r => !(String(r.ShiftDate || '') > cap)), shift); return _coverageCountsCache[k]; }
   if(_coverageCountsCache[shift]) return _coverageCountsCache[shift];
   // Build 644: one 90-day read, no ShiftType filter, fills Day AND Noc — the deal loop asked once per shift type (two
   // scans of the same window, ~2.5 s each on live); concurrent first callers (the grid's Promise.allSettled) share it.
@@ -23255,8 +23275,9 @@ async function _pickPartialSlots(shift, date, n, batchCountOverlay={}, excludeUn
   }
   if(n <= 0) return [];
   let counts;
+  const _cap871 = _weekEnd871(date); batchCountOverlay = _overlayForCap871(batchCountOverlay, _cap871); // 871: only backward
   try {
-    counts = await getUnitCoverageCounts(shift);
+    counts = await getUnitCoverageCounts(shift, _cap871);
   } catch(e) {
     counts = {};
   }
@@ -23343,6 +23364,7 @@ function _overlayMinusBatchRows645(overlay, entries, pick){
 function overlayMinusRows(overlay, rows){
   (rows || []).forEach(r => {
     if(!r || (r.Status || '') === 'inactive' || String(r.IsSupplemental) === '1') return;
+    if(overlay){ (overlay[_MINUS871] = overlay[_MINUS871] || []).push(r); } // 871: so a capped baseline can neutralise the ones beyond its cap
     const sh = r.ShiftType || r.shift; if(sh !== 'Day' && sh !== 'Noc') return;
     let units = Array.isArray(r.units) ? r.units : null;
     if(!units){ try { units = JSON.parse(r.Units || '[]'); } catch(e){ units = []; } }
@@ -23375,8 +23397,9 @@ async function suggestAssignments(nurses, shift, date, batchCountOverlay={}, win
   await warmAllBNWingHistory(nurses.map(n => ({name: n, shift}))).catch(()=>{});
 
   let counts;
+  const _cap871 = _weekEnd871(date); batchCountOverlay = _overlayForCap871(batchCountOverlay, _cap871); // 871: only backward
   try {
-    counts = await getUnitCoverageCounts(shift);
+    counts = await getUnitCoverageCounts(shift, _cap871);
   } catch(e) {
     console.warn('Could not load coverage history — suggestions may not reflect current distribution:', e.message);
     counts = {};
