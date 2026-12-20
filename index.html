@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-872'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-873'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -23124,6 +23124,19 @@ const _DEAL_WALK_COST = 0.5;   // Build 421: coverage-days per floor of stretch 
 // 12 → 9 of 36 shifts — with coverage spread, two-High, D-share and walk unchanged. 0.5 and 1.0 broke unit evenness
 // (spread 3–6). Constants, like the walk cost; a setting later if tuning is ever wanted. cost 0 = the 676 dealer.
 const _DEAL_VARIETY = { cost: 0.25, recentDays: 7, recentMult: 3 };
+// 873: two more terms in the arrangement score, both in coverage-days like the walk —
+//   LEDGER: each nurse sent to the wing she is already over on pays half a day per shift of excess (excess = D − share × (D+A),
+//   share = this shift's open D slots over all open slots). Owed used to order nurses only; the SPLIT (how many go D) was chosen by
+//   darkness + walk + repeats alone, so a nurse at the bottom of the owed order went D every day of a week while the week's own
+//   deals (fed back into the ledger within the batch) never changed where the split landed. Now a third D in a row costs her.
+//   ONE-WING: with two or more nurses and both wings able to seat a set, an arrangement that leaves a wing without any nurse
+//   pays two days — enough that it only happens when the units there are clearly darker (the 2-nurse D-cadence that keeps 8
+//   D slots as even as 6 A slots still needs both-to-D now and then; a hard rule would starve it).
+//   STREAK: a nurse whose last two shifts were on a wing pays a day to be sent there a third time running — the ledger still
+//   decides the balance over 60 days; this only spreads the repayment so a week is rarely all one wing for her.
+const _DEAL_LEDGER_COST = 0.5;
+const _DEAL_ONEWING_COST = 2;
+const _DEAL_STREAK_COST = 1;
 function _dealUnitCounts(nm, shift, date, memo){
   const k = `${nm}|${shift}|${date || ''}`;
   if(memo && memo[k]) return memo[k];
@@ -23194,8 +23207,18 @@ function _dealSite({ names, pool, quota, shift, seed, date }){
   // Build 645: history is what happened BEFORE this shift — entries dated on or after the shift being dealt are a previous
   // deal's output for shifts this pass has not reached yet (a re-deal rewrites them date by date), and counting them made
   // the second deal of an unchanged horizon split the wings differently from the first (bed D1: 57 of 82 rows flipped).
-  const owed = nm => { const h = getNurseWingHistory(nm, shift).filter(e => !date || e.date < date); return h.filter(e => e.wing === 'D').length - h.filter(e => e.wing === 'A').length; };
-  const order = [...names].sort((x, y) => owed(x) - owed(y) || (_dealHash(x, seed) % 1000) - (_dealHash(y, seed) % 1000));
+  // 873 (Tomas, Dec 20 3:33–3:46 AM, the Dec 20 probe: every one of the eleven ledgers read "owed A" by 1–6 while the unit
+  // counts were flat at 41±1 — D has 8 slots to A's 6, so keeping the UNITS even sends ~57% of nurse-shifts to D and a 50/50
+  // ledger can never settle; the owed-order collapsed to noise and the seeded tie-break handed Ashley, Erik and Janice all-D
+  // weeks → "make it perfect"): "owed" is measured against the wings' real share — this shift's open D slots over all open
+  // slots (the pool, so closures and the C pair adjust it): excess = D − share × (D + A). Most negative = most owed D, first.
+  const _share873 = (aPool.length + dPool.length) ? dPool.length / (aPool.length + dPool.length) : 0.5;
+  const owed = nm => { const h = getNurseWingHistory(nm, shift).filter(e => !date || e.date < date); const d = h.filter(e => e.wing === 'D').length, a = h.filter(e => e.wing === 'A').length; return d - _share873 * (d + a); };
+  const last2 = nm => { const h = getNurseWingHistory(nm, shift).filter(e => !date || e.date < date).sort((x, y) => x.date.localeCompare(y.date)); return h.length >= 2 && h[h.length - 1].wing === h[h.length - 2].wing ? h[h.length - 1].wing : ''; }; // the wing of a two-shift run, or ''
+  // the order the splits are cut from: owed, nudged by a running streak (a D-streaker slides toward the A end) so the streak
+  // term below can change WHO goes D, not only how many
+  const _owEff = nm => owed(nm) + (last2(nm) === 'D' ? 1 : last2(nm) === 'A' ? -1 : 0) * (_DEAL_STREAK_COST / _DEAL_LEDGER_COST);
+  const order = [...names].sort((x, y) => _owEff(x) - _owEff(y) || (_dealHash(x, seed) % 1000) - (_dealHash(y, seed) % 1000));
   const darkness = arr => arr.reduce((acc, e) => acc + (e.globalCount || 0), 0);
   const capOk = st => !capOn || st.filter(e => e.tier === 'High').length <= 1;
 
@@ -23204,6 +23227,16 @@ function _dealSite({ names, pool, quota, shift, seed, date }){
     const dAll = _dealSets(dPool, quota, span), aAll = _dealSets(aPool, quota, span);
     const dCap = dAll.filter(capOk), aCap = aAll.filter(capOk);
     let best = null, forcedCap = false;
+    // 873: per split — the ledger mismatch of sending the first dc (most owed D) to D and the rest to A, and the one-wing penalty
+    const _ow = order.map(owed);
+    const _last2 = order.map(last2);
+    const _ledger873 = [], _oneWing873 = [];
+    for(let dc = 0; dc <= n; dc++){
+      let m = 0; _ow.forEach((x, i) => { m += i < dc ? Math.max(0, x) : Math.max(0, -x); });
+      let st = 0; _last2.forEach((w, i) => { if(w && w === (i < dc ? 'D' : 'A')) st++; });
+      _ledger873.push(_DEAL_LEDGER_COST * m + _DEAL_STREAK_COST * st);
+      _oneWing873.push(n >= 2 && ((dc === 0 && dAll.length) || (dc === n && aAll.length)) ? _DEAL_ONEWING_COST : 0);
+    }
     for(let dc = 0; dc <= n; dc++){
       const dN = order.slice(0, dc), aN = order.slice(dc);
       // cap-valid partitions first; fall back to uncapped for this split only if none exist
@@ -23224,7 +23257,7 @@ function _dealSite({ names, pool, quota, shift, seed, date }){
         // not a setting: 1 day/floor starves 6N again (spread 10).
         // Build 677: the repeat cost, already minimised over the within-wing permutations, joins the score
         const _rb = _dealRepeatBest(dN, dp, aN, ap, shift, date, _nuMemo);
-        const dark = darkness(all.flat()) + _DEAL_WALK_COST * walk + _DEAL_VARIETY.cost * _rb.cost;
+        const dark = darkness(all.flat()) + _DEAL_WALK_COST * walk + _DEAL_VARIETY.cost * _rb.cost + _ledger873[dc] + _oneWing873[dc]; // 873
         const balance = Math.abs(dc - n / 2);
         const key = _dealHash(all.map(st => st.map(e => e.slot).join('+')).join('|'), seed) % 9973;
         // a cap-honoring arrangement always beats a forced one.
