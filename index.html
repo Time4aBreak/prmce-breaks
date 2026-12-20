@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-871'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-872'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -24100,8 +24100,12 @@ function wgRender(){
     const _a = _attn862(isNoc ? 'Noc' : 'Day'); const bg = !c ? 'var(--bg)' : isPart ? _a.bg : _a.lt; // 862
     const bd = !c ? 'var(--border)' : isPart ? _a.bd : _a.ac;
     const fg = !c ? 'var(--muted)' : _a.fg; // 865
+    // 872 (Tomas, Dec 20 3:10 AM: "not sure about the same dashed border color for noc when a shift is staged for removal"): a
+    // cleared cell's dashed border takes the colour of the shift it is removing — blue for a Noc, amber for a Day — read from
+    // the saved cell underneath the edit; a cleared cell with no saved shift (staged then undone) stays amber.
+    const _rm872 = (ed && !c) ? (_wgBase[`${n}|${d}`] || null) : null; const _rmCol872 = _rm872 && _rm872.shift === 'Noc' ? 'var(--blue)' : 'var(--amber)';
     const esc = escJS(n); // Build 665
-    return `<button type="button" onclick="wgTap('${esc}','${d}')" style="width:100%;min-height:46px;border:${ed ? `2px dashed ${c ? bd : 'var(--amber)'}` : `1.5px solid ${bd}`};border-radius:10px;background:${bg};color:${fg};font-size:.78rem;font-weight:600;cursor:pointer;padding:5px 4px;line-height:1.25;position:relative${c && c.inactive ? ';opacity:.55' : ''}">${_wgCellHtml(c, d)}${(c && !ed && !c.orientation && !c.inactive && !isPart) ? _wgDevBadge(_dev[`${d}|${c.shift}`], n) : ''}${(c && _wgDups.has(`${n}|${d}`)) ? _wgDupBadge() : ''}</button>`; // 551: out cells dim; 553: ⚖; 556: ⚠2
+    return `<button type="button" onclick="wgTap('${esc}','${d}')" style="width:100%;min-height:46px;border:${ed ? `2px dashed ${c ? bd : _rmCol872}` : `1.5px solid ${bd}`};border-radius:10px;background:${bg};color:${fg};font-size:.78rem;font-weight:600;cursor:pointer;padding:5px 4px;line-height:1.25;position:relative${c && c.inactive ? ';opacity:.55' : ''}">${_wgCellHtml(c, d)}${(c && !ed && !c.orientation && !c.inactive && !isPart) ? _wgDevBadge(_dev[`${d}|${c.shift}`], n) : ''}${(c && _wgDups.has(`${n}|${d}`)) ? _wgDupBadge() : ''}</button>`; // 551: out cells dim; 553: ⚖; 556: ⚠2
   };
   // Build 490: saved shifts of nurses no longer on the roster — plain boxes, no handlers
   const formerNames = _wgFilter.size ? [] : [...new Set(Object.keys(_wgFormer).map(k => k.split('|')[0]))].sort((a, b) => bnDisplayName(a).localeCompare(bnDisplayName(b))); // Build 529: hidden while a filter is on
