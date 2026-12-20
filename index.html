@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-873'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-874'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -18365,7 +18365,8 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
       catch(err){ console.warn('[Save All] 619 drop failed (non-fatal):', e.name, e.date, e.shift, err && err.message); }
     }
     // Build 484: rows the grid no longer has (cleared / moved) go with the same save
-    try { const del = (window._wgDeleteIds || []).slice(); if(del.length && entriesToProcess.every(e => e._source === 'grid')){ setPhase(`Removing ${del.length} shift${del.length === 1 ? '' : 's'} no longer on the grid...`, 'Removing...'); await gasCallPost({ action: 'batchDelete', sheet: LISTS.schedule, ids: encodeURIComponent(JSON.stringify(del)) }); await _forgetShifts((window._wgDeleteRows || []).filter(r => del.includes(r.Id))); } window._wgDeleteIds = []; window._wgDeleteRows = []; } catch(e){ console.warn('stale-row delete failed (non-fatal):', e && e.message); }
+    window._wgDeletedCount874 = 0; // 874: counted for the success toast
+    try { const del = (window._wgDeleteIds || []).slice(); if(del.length && entriesToProcess.every(e => e._source === 'grid')){ setPhase(`Removing ${del.length} shift${del.length === 1 ? '' : 's'} no longer on the grid...`, 'Removing...'); window._wgDeletedCount874 = del.length; await gasCallPost({ action: 'batchDelete', sheet: LISTS.schedule, ids: encodeURIComponent(JSON.stringify(del)) }); await _forgetShifts((window._wgDeleteRows || []).filter(r => del.includes(r.Id))); } window._wgDeleteIds = []; window._wgDeleteRows = []; } catch(e){ console.warn('stale-row delete failed (non-fatal):', e && e.message); }
     const _reread699 = _gridBatch488 ? _wgRereadAfterWrite699() : null; // 699: the grid re-reads NOW (rows + removals are on the sheet); the tail below changes no schedule rows
 
     // Warm BN defaults from BNState — coordinator device may not have them cached
@@ -18535,6 +18536,10 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
       toast(`⚠ ${missing.length} shift${missing.length === 1 ? '' : 's'} did NOT save: ${fmtMissing(missing)}. Re-run SAVE ALL to retry.`, true);
     } else {
       if(status) status.textContent = `✓ ${records.length} saved${skipped > 0 ? ` · ${skipped} skipped` : ''}`;
+      // 874 (Tomas, Dec 20 9:35 AM: "I ran Save All on a week and didn't get a toast"): the status line above lives in the
+      // Extracted card, which a clean save hides — so a success was silent. Now it toasts; failures and partial saves already did.
+      const _del874 = (_gridBatch488 && window._wgDeletedCount874) || 0;
+      toast(`✓ ${records.length} shift${records.length === 1 ? '' : 's'} saved${skipped > 0 ? ` · ${skipped} skipped` : ''}${_del874 ? ` · ${_del874} removed` : ''}`);
     }
     if(_winSkips.length && status) status.textContent += ` · not saved: ${_winSkips.join(' · ')}`; // Build 616
     // Save All success: hide the entire Extracted card. The batch is committed;
