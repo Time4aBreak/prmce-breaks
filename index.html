@@ -1096,7 +1096,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
       <div id="rampCfgBody"></div>
       <div class="set-acts858">
         <button class="btn btn-primary btn-sm" onclick="saveRampCfg(this)">Save limits</button>
-        <button class="btn btn-ghost btn-sm" onclick="redealUpcomingNow(this)" title="Re-deal every shift from tomorrow forward under the current settings">↻ Re-deal upcoming</button>
+        <button class="btn btn-ghost btn-sm" onclick="redealUpcomingNow(this)" title="Every save here and on More Demanding Units already re-deals tomorrow forward; this reruns it by hand, e.g. after a failed run">↻ Re-deal upcoming</button>
       </div>
     </div>
 
@@ -1104,9 +1104,9 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
     <div class="card">
       <div class="card-label" style="margin:0 0 4px">More Demanding Units</div>
       <div id="acuityBody"></div>
-      <div class="set-acts858">
+      <div class="set-acts858"><!-- 875: Save re-deals tomorrow forward on its own; the manual Re-deal upcoming lives on Shift Limits -->
         <button class="btn btn-primary btn-sm" onclick="saveAcuityCfg(this)">Save</button>
-        <button class="btn btn-ghost btn-sm" onclick="redealUpcomingNow(this)" title="Re-deal every shift from tomorrow forward under the current settings">↻ Re-deal upcoming</button>
+        <button class="btn btn-ghost btn-sm" onclick="initAcuityCard()">Reset</button>
       </div>
     </div>
 
@@ -1117,8 +1117,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
       <div id="slotCfgMsg" style="font-size:.8rem;color:var(--red);margin-top:6px;display:none"></div>
       <div class="set-acts858">
         <button class="btn btn-primary btn-sm" id="slotCfgSave" onclick="saveSlotCfg(this)">Save</button>
-        <button class="btn btn-ghost btn-sm" id="slotCfgReset" onclick="resetSlotCfg(this)" title="Back to the built-in windows">Reset to defaults</button>
-        <button class="btn btn-ghost btn-sm" onclick="redealUpcomingNow(this)" title="Re-deal every shift from tomorrow forward under the current settings">↻ Re-deal upcoming</button>
+        <button class="btn btn-ghost btn-sm" id="slotCfgReset" onclick="resetSlotCfg(this)" title="Back to the built-in windows">Reset to defaults</button><!-- 875: Save recalculates the rotations itself -->
       </div>
     </div>
 
@@ -1906,9 +1905,7 @@ async function saveAcuityCfg(btn){
     await syncedLS.set('acuityConfig', cfg);
     toast('✓ Saved — new deals use it from now on');
     if(before !== JSON.stringify(_acuityCfg())){
-      if(await customConfirm('The more-demanding units changed. Apply this to already-scheduled shifts (tomorrow forward) by re-dealing, or keep those unchanged and use it for future scheduling only?', 'Re-deal upcoming', 'Keep as scheduled')){
-        await applyCoverageLimitsToUpcoming();
-      }
+      await applyCoverageLimitsToUpcoming(); // 875: no question — the change applies tomorrow forward on its own
       if(typeof loadAssignments === 'function') loadAssignments();
     }
   } catch(e){ toast(`Couldn't save — ${(e && e.message) || e || 'unknown error'}`, true); }
@@ -2125,10 +2122,13 @@ async function saveSlotCfg(btn){
     await syncedLS.set('slotConfig', cfg);
     initSlotCard();
     if(before !== JSON.stringify(_slotCfg())){
-      toast('✓ Slot windows saved — rotations dealt from now on use the new windows. ↻ Re-deal upcoming applies the new windows to the week.');
+      toast('✓ Slot windows saved — recalculating every upcoming rotation under the new windows…');
       try { if(S.unit) loadSlots(true); } catch(e){}
       try { if(typeof BNS !== 'undefined' && BNS.name) loadBNConfirm(); } catch(e){}
       _repaintDefaultGrid826(); // 826 (Tomas, Dec 17 4:18 AM: "does my normal break times update after changes to slot windows are saved") — on the saving device too
+      // 875: windows change SLOTS, not units — the old toast pointed at ↻ Re-deal upcoming (which reshuffles everyone's units to get
+      // there as a side effect). The right cure runs on its own: ↺ Recalculate rotations, every nurse, every upcoming shift.
+      try { await recalculateAllRotations(); } catch(e){ toast(`Windows saved, but the rotations were not rebuilt (${(e && e.message) || e || 'unknown error'}) — ↺ Recalculate rotations (Schedule tab) retries.`, true); }
     } else toast('✓ Saved (no change)');
   } catch(e){
     toast(`Slot windows NOT saved (${(e && e.message) || 'network error'}) — kept on this device, will retry; the sheet still has the previous windows.`, true);
@@ -2607,12 +2607,10 @@ async function saveRampCfg(btn){
     // element, so a follow-up success call was clobbering the pool-dry
     // warning before anyone could read it.
     toast(_dry ? `✓ Saved — but heads up: ${_dry}` : '✓ Limits saved — staff screens pick this up within a minute', !!_dry);
-    // Build 327: coverage numbers changed → ask when to apply.
-    if(_covBefore !== JSON.stringify(_covCfg())){
-      if(await customConfirm('Unit counts changed. Apply the new counts to already-scheduled shifts (tomorrow forward) by re-dealing, or keep those unchanged and use the new counts for future scheduling only?', 'Re-deal upcoming', 'Keep as scheduled')){
-        await applyCoverageLimitsToUpcoming();
-      }
-    }
+    // Build 327 asked "re-deal or keep as scheduled?" · 875 (Tomas, Dec 20 9:46 AM: "Simpler is better for the manager. There is
+    // no loyalty to which nurses get which floors as currently assigned so redealing future is fine"): a changed table re-deals
+    // tomorrow forward on its own. The manual ↻ Re-deal upcoming stays on this card for recovery after a failed run.
+    if(_covBefore !== JSON.stringify(_covCfg())) await applyCoverageLimitsToUpcoming();
   } catch(e){ toast(`Couldn't save the limits — ${(e && e.message) || e || 'unknown error'}`, true); }
   finally { if(btn){ btn.disabled = false; btn.textContent = old; } }
 }
@@ -2984,7 +2982,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-874'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-875'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -18140,6 +18138,28 @@ function _showImportGate(){
 }
 
 // Accept all & save — saves every row that has units selected
+// 875 (Tomas, Dec 20 9:46 AM: "Simpler is better for the manager. There is no loyalty to which nurses get which floors as currently
+// assigned so redealing future is fine"): after a clean grid save, every saved shift dated after the saved batch is re-dealt in
+// order (redealFutureShifts, from the end of the batch's last day) — the weeks behind an edit no longer go stale, and nobody
+// has to know when ↻ Re-deal upcoming is warranted. Nothing after the batch → nothing happens; a failure names the manual cure.
+const _md875 = d => `${Number(String(d).slice(5, 7))}/${Number(String(d).slice(8, 10))}`;
+async function _settleWeeksAfter875(){
+  const last = window._settle875; window._settle875 = ''; if(!last) return;
+  let after = [];
+  const next = (() => { const d = new Date(`${last}T12:00:00`); d.setDate(d.getDate() + 1); return localDate(d); })(); // the backend's filter knows eq/ne/ge/le — no gt
+  try { after = (await spGet(LISTS.schedule, `ShiftDate ge '${next}'`)).filter(r => r.Status !== 'inactive' && String(r.IsSupplemental) !== '1'); } catch(e){ return; }
+  if(!after.length) return;
+  if(_redealInFlight){ toast(`${after.length} shift${after.length === 1 ? '' : 's'} after ${_md875(last)} were dealt before this change — ↻ Re-deal upcoming (Settings) settles them once the running re-deal finishes.`, true); return; }
+  _redealInFlight = true; showBusy(`Settling the ${after.length} shift${after.length === 1 ? '' : 's'} after ${_md875(last)}…`);
+  try {
+    const d = new Date(`${last}T23:59:00`); const r = await redealFutureShifts(d.getTime(), { commit: true });
+    window._settled875 = { after: after.length, changed: (r && r.totalChanged) || 0 }; // the bed reads this
+    toast(`✓ Saved · the ${after.length} shift${after.length === 1 ? '' : 's'} after ${_md875(last)} re-dealt${r && r.totalChanged ? ` (${r.totalChanged} changed)` : ' (no change)'}`);
+    try { if(_wgWeek) wgRender(); } catch(e){}
+  } catch(e){
+    toast(`Saved, but the shifts after ${_md875(last)} were not re-dealt (${(e && e.message) || e || 'unknown error'}) — ↻ Re-deal upcoming (Settings) finishes the job.`, true);
+  } finally { _redealInFlight = false; hideBusy(); }
+}
 async function acceptAllAndSave(fromGate){ // Build 491: true only from the reconcile dialog's own save buttons
   // Build 375 (F2 gate): Save All is locked until the admin has acknowledged
   // the CURRENT batch against the posted schedule. The fingerprint re-derives
@@ -18552,6 +18572,9 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
     // the batch + card so the user can re-tap SAVE ALL to retry the dropped shifts (the
     // upsert is idempotent, so re-running is safe for the rows that already landed).
     if(fullySaved){
+      // 875: a clean grid save remembers its last date — the weeks after it were dealt against the old version of this one
+      // (871: a deal looks only backward), so they are settled below, after the overlay, by a re-deal from the next day.
+      if(_gridBatch488){ const _ds = entriesToProcess.filter(e => !e.isDiscarded && e.date).map(e => String(e.date)); window._settle875 = _ds.length ? _ds.sort().pop() : ''; }
       _currentImportEntries.length = 0;
       Object.keys(importUnitSel).forEach(k => delete importUnitSel[k]);
       const rowsEl = document.getElementById('importRows');
@@ -18599,6 +18622,7 @@ async function acceptAllAndSave(fromGate){ // Build 491: true only from the reco
     }
   } finally { _busyUp = false; hideBusy(); } // Build 494: every exit — saved, partly saved, failed
   if(_winSkips.length) toast(`Not saved — ${_winSkips.join(' · ')}`, true); // Build 616: after the overlay (a toast under it is never seen)
+  await _settleWeeksAfter875(); // 875
   // Reload full assignment list with buttons after save
   loadAssignments();
   notifyProdLogChanged();
