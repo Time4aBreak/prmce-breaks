@@ -192,6 +192,8 @@ select{padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-
 .slot-row.run774:not(.run774-first){border-top-color:transparent;border-top-left-radius:0;border-top-right-radius:0}
 .slot-row.run774-rest .slot-time,.slot-row.run774-rest .slot-name{visibility:hidden}
 .slot-row.run774-own .slot-name{visibility:hidden} /* the owner's later rows: time + Manage, the name once */
+/* 879: the staged card's slide lines — ↑ along its top edge, ↓ along its bottom, each a full-width centred line of the row grid */
+.slot-row .slide879{grid-column:1/-1;display:flex;justify-content:center;margin:-4px 0} .slot-row .slide879-up{order:-1}
 /* Build 780 (Tomas, Dec 13 3:25 AM, the tablet at 2:37 AM: a past run drawn as a card and two empty cards — "Is it possible to
    group the same block slots into one block that's the same size as its slots?"): the merged edges above never won from 700 px —
    704's `#slotsList .slot-row` (an id) re-rounds and re-spaces every row — and `.taken.past` put the grey edge back between
@@ -2982,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-21-878'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-21-879'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10196,13 +10198,13 @@ async function _loadSlotsCore(silent=false, opts={}){
       const openLabel = `Opens ${fmt12(`${String(_winD.getHours()).padStart(2,'0')}${String(_winD.getMinutes()).padStart(2,'0')}`)}`;
 
       const nurseExtValid = lockOk(nurseExt);
-      let canClaim=false, lockReason='';
+      let canClaim=false, lockReason='', _allowLock879 = false; // 879: locked by the allowance alone → a staged break may still slide onto it
       if(!isTaken && !isMine){
         if(_pastPreview)                  { canClaim=false; lockReason='Past day'; } // Build 561
         else if(_futurePreview)           { canClaim=false; lockReason=openLabel; } // Build 815
         else if(!shiftWindowOpen)         { canClaim=false; lockReason=openLabel; }
         else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason = _nameCardGated771() ? openLabel : 'Enter name + code above'; } // 771: no card to enter it in yet → a bare row
-        else if(!canClaimMore)            { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; }
+        else if(!canClaimMore)            { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; _allowLock879 = true; }
         else                              { canClaim=true; }
       }
 
@@ -10279,7 +10281,7 @@ async function _loadSlotsCore(silent=false, opts={}){
         actionHtml = `<button class="btn btn-primary btn-sm" onclick="togglePending('${slot}', null, '${_bnEsc}')">+ Select</button>`;
       }
       const _pre784 = !canClaim && !isTaken && !isMine && !isPastSlot && lockReason === 'Enter name + code above'; // 784: open but for a name — the chips and outlines count it
-      const _rowHtml690 = `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}"${_pre784 ? ' data-pre784="1"' : ''} style="${rowStyle}">
+      const _rowHtml690 = `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}"${_pre784 ? ' data-pre784="1"' : ''}${_allowLock879 && !isPastSlot ? ' data-allow879="1"' : ''} style="${rowStyle}">
         <div class="slot-time" style="${timeStyle}">${fmt12(slot)}</div>
         <div class="slot-name ${booking||isPending?'filled':''}">${nameCellHtml}</div>
         <div>${actionHtml}</div>
@@ -10680,7 +10682,7 @@ function _rowBN834(b, streamDisp){ // 834: a claim handed to another nurse (My h
 function _paintRuns774(){
   const list = document.getElementById('slotsList'); if(!list) return;
   const rows = [...list.querySelectorAll('.slot-row[data-slot]')];
-  rows.forEach(r => { r.classList.remove('run774', 'run774-first', 'run774-last', 'run774-rest', 'run774-own'); r.querySelectorAll('.runpill774').forEach(p => p.remove()); r.querySelectorAll('.ctr813').forEach(el => { el.style.transform = ''; el.classList.remove('ctr813'); }); }); // 813: undo the centering too
+  rows.forEach(r => { r.classList.remove('run774', 'run774-first', 'run774-last', 'run774-rest', 'run774-own'); r.querySelectorAll('.runpill774, .slide879').forEach(p => p.remove()); r.querySelectorAll('.ctr813').forEach(el => { el.style.transform = ''; el.classList.remove('ctr813'); }); }); // 813: undo the centering too
   const c = _slotRenderCache; if(!c || !c.bMap || S.shift === 'Other' || c.shift !== S.shift) return;
   const pend795 = new Set([...S.pendingClaims].map(k => _parseClaimKey(k)).filter(p => p.shift === S.shift).map(p => p.time)); // 795: staged rows group too
   const seen = new Map(), items = [];
@@ -10722,6 +10724,12 @@ function _paintRuns774(){
       if(a.staged){ // 795: the staged card — the rows' own teal ring gives way to the merged edges, the rests lose their Undo, the head's Undo takes the run off
         for(let p = i; p <= hi; p++){ const r = items[p].r; r.style.borderColor = ''; r.style.boxShadow = ''; if(p > i && r.lastElementChild) r.lastElementChild.innerHTML = ''; }
         const hb = items[i].r.querySelector('button'); if(hb) hb.setAttribute('onclick', `undoRun795('${items[i].t}')`);
+        // 879 (Tomas, Dec 21 1:25 PM: "if they just want to slide their 45 up or down they can't easily do it" → A, 1:43 PM: the
+        // labels, centred, up at the top of the card and down at the bottom): the whole block moves one slot and keeps its length.
+        const li = _lensItems795() || [], l0 = li.findIndex(it => it.t === items[i].t), l1 = li.findIndex(it => it.t === items[hi].t); // the lens items know open/pend/allow879
+        const can = (l0 >= 0 && l1 >= 0) ? _slideOk879(li, l0, l1) : { up: false, down: false };
+        items[i].r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-up"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${items[i].t}', -1)"${can.up ? '' : ' disabled'}>↑ Move break up 1 slot</button></div>`);
+        items[hi].r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-dn"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${items[i].t}', 1)"${can.down ? '' : ' disabled'}>↓ Move break down 1 slot</button></div>`);
       }
       // Build 813 (Tomas, Dec 16 1:54 PM, a 75-min card with its one line at the top-left and four empty rows under it: "Can we get
       // this to look more pleasant by centering everything?"): when the rests show nothing (another nurse's run, or a staged
@@ -10735,9 +10743,12 @@ function _paintRuns774(){
     i = hi + 1;
   }
   _ctr814.forEach(({ hp, hi }) => {
-    let total = 0; for(let p = hp; p <= hi; p++) total += items[p].r.offsetHeight;
-    const headH = items[hp].r.offsetHeight, dy = Math.round((total - headH) / 2);
-    if(dy > 2) [items[hp].r.querySelector('.slot-time'), items[hp].r.querySelector('.slot-name'), items[hp].r.children[2]].forEach(el => { if(el){ el.classList.add('ctr813'); el.style.transform = `translateY(${dy}px)`; } });
+    // 879: measured from the rects — the head's content centres between the card's edges, or between the ↑ and ↓ lines when it is staged
+    const up = items[hp].r.querySelector('.slide879-up'), dn = items[hi].r.querySelector('.slide879-dn');
+    const top = up ? up.getBoundingClientRect().bottom : items[hp].r.getBoundingClientRect().top, bot = dn ? dn.getBoundingClientRect().top : items[hi].r.getBoundingClientRect().bottom;
+    const tc = items[hp].r.querySelector('.slot-time'); if(!tc) return; const tr = tc.getBoundingClientRect();
+    const dy = Math.round((top + bot) / 2 - (tr.top + tr.bottom) / 2);
+    if(dy > 2) [tc, items[hp].r.querySelector('.slot-name'), items[hp].r.children[2]].forEach(el => { if(el){ el.classList.add('ctr813'); el.style.transform = `translateY(${dy}px)`; } });
   });
 }
 function _paintDecor774(){ _paintRuns774(); _paintLens795(); _paintGaps800(); _paintLone869(); }
@@ -10795,7 +10806,7 @@ function _lensItems795(){ // one entry per slot in list order; open = the row of
     if(byT.has(t)){ byT.get(t).multi = true; return; }
     const btn = r.querySelector('button');
     const open = r.hasAttribute('data-pre784') || !!(btn && (btn.classList.contains('lens795') || /\+ Select/.test(btn.textContent)));
-    const it = { t, r, m: sortKey(t, S.shift), multi: false, pend: pend.has(t), open };
+    const it = { t, r, m: sortKey(t, S.shift), multi: false, pend: pend.has(t), open, allow879: r.hasAttribute('data-allow879') }; // 879: open but for the allowance
     byT.set(t, it); items.push(it);
   });
   return items;
@@ -10837,6 +10848,32 @@ function stageRun795(btn){ // a length button: stage k consecutive slots from th
   try { run.forEach(sl => { if(!S.pendingClaims.has(_claimKey(sl, null, bn))) togglePending(sl, null, bn); }); }
   finally { _lensBusy795 = false; }
   if(_room828 !== (_remain795() > 0)) renderSlotsFromCache(); else _paintDecor774(); // 828: the allowance flipped → every row's lock changes, not just the run's
+}
+// 879: can the staged run items[lo..hi] move one slot earlier / later? The landing row must be the next slot over (no gap, not a
+// duplicate time), unheld and offered — or locked only by the allowance (a slide keeps the count).
+function _slideOk879(items, lo, hi){
+  const land = j => j >= 0 && j < items.length && !items[j].multi && !items[j].pend && (items[j].open || items[j].allow879);
+  return { up: land(lo - 1) && Math.abs(items[lo].m - items[lo - 1].m) === SLOT_IV, down: land(hi + 1) && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV };
+}
+function slideRun879(t, dir){ // ↑ (-1) / ↓ (+1): the run's trailing slot comes off, the next slot on the other end goes on — same length
+  if(S.submitting) return;
+  const items = _lensItems795(); if(!items) return;
+  const i = items.findIndex(it => it.t === String(t)); if(i < 0 || !items[i].pend) return;
+  let lo = i, hi = i;
+  while(lo - 1 >= 0 && items[lo - 1].pend && !items[lo - 1].multi && Math.abs(items[lo].m - items[lo - 1].m) === SLOT_IV) lo--;
+  while(hi + 1 < items.length && items[hi + 1].pend && !items[hi + 1].multi && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++;
+  const can = _slideOk879(items, lo, hi); if(dir < 0 ? !can.up : !can.down) return;
+  const off = dir < 0 ? items[hi] : items[lo], on = dir < 0 ? items[lo - 1] : items[hi + 1];
+  const bn = (on.r.dataset.bn || off.r.dataset.bn || '');
+  const offKey = [...S.pendingClaims].find(key => { const p = _parseClaimKey(key); return p.shift === S.shift && p.time === off.t; });
+  _lensBusy795 = true;
+  try {
+    if(offKey) S.pendingClaims.delete(offKey); // off first, so the allowance has room for the new end
+    togglePending(on.t, null, bn);
+    if(!S.pendingClaims.has(_claimKey(on.t, null, bn)) && offKey){ S.pendingClaims.add(offKey); } // the add was refused (toasted) → the run stays as it was
+    updateSubmitBar(); _updateSlotRow(off.t);
+  } finally { _lensBusy795 = false; }
+  _paintDecor774();
 }
 function undoRun795(t){ // the staged card's Undo: the whole consecutive staged run around this slot comes off
   if(S.submitting) return;
@@ -11104,7 +11141,7 @@ function _renderSingleSlotRow(slot){
   const isTransferStaged = isMine && S.pendingTransfers.has(myBookingId);
   const isPickerOpen     = isMine && S.pickerOpenFor === myBookingId;
   const transferData     = isTransferStaged ? S.pendingTransfers.get(myBookingId) : null;
-  let canClaim = false, lockReason = '';
+  let canClaim = false, lockReason = '', _allowLock879 = false; // 879
   // Build 815: a tapped calendar day other than the home date is a preview (349) — nothing on it is claimable. 561 gated the
   // past day in the full render only; this repaint (every keystroke) re-offered + Select on either side of today.
   const _home815 = staffShiftDate(S.shift), _view815 = String(_slotRenderCache.viewDate || _home815);
@@ -11114,7 +11151,7 @@ function _renderSingleSlotRow(slot){
     else if(_futurePreview815)         { canClaim=false; lockReason=openLabel; } // Build 815
     else if(!shiftWindowOpen)          { canClaim=false; lockReason=openLabel; }
     else if(!nurseName||!nurseExtValid){ canClaim=false; lockReason = _nameCardGated771() ? openLabel : 'Enter name + code above'; } // 771
-    else if(!canClaimMore)             { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; }
+    else if(!canClaimMore)             { canClaim=false; lockReason = _rampAllow < _rampMax ? rampCheckBackLine(shift, _rampShiftDate(shift)) : `Max ${_rampMax} slots reached`; _allowLock879 = true; }
     else                               { canClaim=true; }
   }
   // Row class & visual treatment.
@@ -11176,7 +11213,7 @@ function _renderSingleSlotRow(slot){
     actionCell = `<button class="btn btn-primary btn-sm" onclick="togglePending('${slot}', null, '${_bnEsc}')">+ Select</button>`;
   }
   const _pre784 = !canClaim && !isTaken && !isMine && !slotIsPast && lockReason === 'Enter name + code above'; // 784
-  _out += `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}"${_pre784 ? ' data-pre784="1"' : ''} style="${rowStyle}">
+  _out += `<div class="slot-row ${cls}" data-slot="${slot}" data-bn="${escHTML(_st.raw)}"${_pre784 ? ' data-pre784="1"' : ''}${_allowLock879 && !slotIsPast ? ' data-allow879="1"' : ''} style="${rowStyle}">
       <div class="slot-time" style="${timeStyle}">${fmt12(slot)}</div>
       <div class="slot-name ${booking||isPending?'filled':''}">${nameCell}</div>
       <div>${actionCell}</div>
