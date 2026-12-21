@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-21-879'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-21-880'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10704,6 +10704,7 @@ function _paintRuns774(){
     if(!a.nurse || a.multi){ i++; continue; }
     let hi = i;
     while(hi + 1 < items.length && items[hi + 1].nurse === a.nurse && !items[hi + 1].multi && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV) hi++; // 790: one run across the fold (780 had split it)
+    if(hi === i && a.staged && !a.hist) _slideLines879(a, a); // 880 (Tomas, 1:54 PM, a lone staged 15: "what about here?"): a single staged slot slides too
     if(hi > i){
       // Build 790 (Tomas, Dec 14 5:17 AM, Irina's 0515/0535/0555 with 0515 just folded into history: "Irina has 3 slots for 45 Min,
       // at 0515 it split like this" — 780's split drew "0515 Irina" alone and "0535 Irina · 30 min"): a run is ONE block, whole,
@@ -10726,10 +10727,7 @@ function _paintRuns774(){
         const hb = items[i].r.querySelector('button'); if(hb) hb.setAttribute('onclick', `undoRun795('${items[i].t}')`);
         // 879 (Tomas, Dec 21 1:25 PM: "if they just want to slide their 45 up or down they can't easily do it" → A, 1:43 PM: the
         // labels, centred, up at the top of the card and down at the bottom): the whole block moves one slot and keeps its length.
-        const li = _lensItems795() || [], l0 = li.findIndex(it => it.t === items[i].t), l1 = li.findIndex(it => it.t === items[hi].t); // the lens items know open/pend/allow879
-        const can = (l0 >= 0 && l1 >= 0) ? _slideOk879(li, l0, l1) : { up: false, down: false };
-        items[i].r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-up"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${items[i].t}', -1)"${can.up ? '' : ' disabled'}>↑ Move break up 1 slot</button></div>`);
-        items[hi].r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-dn"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${items[i].t}', 1)"${can.down ? '' : ' disabled'}>↓ Move break down 1 slot</button></div>`);
+        _slideLines879(items[i], items[hi]);
       }
       // Build 813 (Tomas, Dec 16 1:54 PM, a 75-min card with its one line at the top-left and four empty rows under it: "Can we get
       // this to look more pleasant by centering everything?"): when the rests show nothing (another nurse's run, or a staged
@@ -10750,6 +10748,14 @@ function _paintRuns774(){
     const dy = Math.round((top + bot) / 2 - (tr.top + tr.bottom) / 2);
     if(dy > 2) [tc, items[hp].r.querySelector('.slot-name'), items[hp].r.children[2]].forEach(el => { if(el){ el.classList.add('ctr813'); el.style.transform = `translateY(${dy}px)`; } });
   });
+}
+// 879/880: the staged card's ↑ line on its head row (order:-1 → the card's top edge) and ↓ line on its last row; disabled when
+// the next slot that way can't be landed on (_slideOk879, judged on the lens items — the painter's own items lack open/pend).
+function _slideLines879(head, last){
+  const li = _lensItems795() || [], l0 = li.findIndex(it => it.t === head.t), l1 = li.findIndex(it => it.t === last.t);
+  const can = (l0 >= 0 && l1 >= 0) ? _slideOk879(li, l0, l1) : { up: false, down: false };
+  head.r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-up"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${head.t}', -1)"${can.up ? '' : ' disabled'}>↑ Move break up 1 slot</button></div>`);
+  last.r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-dn"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${head.t}', 1)"${can.down ? '' : ' disabled'}>↓ Move break down 1 slot</button></div>`);
 }
 function _paintDecor774(){ _paintRuns774(); _paintLens795(); _paintGaps800(); _paintLone869(); }
 // 869 (Tomas, Dec 19 10:29 AM: "What if here, 1455 says 'Please don't leave me all alone! 🙏'"): while the staged picks would
