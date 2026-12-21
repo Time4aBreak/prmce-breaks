@@ -64,7 +64,14 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 
 /* ── Navigation ── */
 .rampRow{display:grid;grid-template-columns:76px 1fr;column-gap:10px;align-items:start} /* Build 756/757: Shift Limits rows */
-@media (max-width:480px){ .rampRow{grid-template-columns:1fr} .rampRow .rampLbl{display:flex;align-items:center;gap:8px;margin-bottom:2px} .rampRow .rampLbl strong{line-height:1.2 !important} }
+.rampPhs876{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap} .rampPh{display:inline-flex;align-items:center;gap:6px;white-space:nowrap} /* 876: classes, not inline styles — the phone rule below must win */
+.rampPartA876{display:inline-flex;align-items:center;gap:6px} .rampPartSp876{display:none} /* 876: Partials is one line on a laptop… */
+@media (max-width:480px){ /* 876 (Tomas → A): …and on a phone every piece sits in ONE grid — word · box · words · picker — so the boxes stack in a column instead of wrapping wherever the sentence ran out of room */
+  .rampSec876{display:grid;grid-template-columns:auto 58px auto 92px;gap:8px;align-items:center;justify-content:start;font-size:.85rem;white-space:nowrap}
+  .rampSec876 .rampRow,.rampSec876 .rampPhs876,.rampSec876 .rampPh{display:contents}
+  .rampSec876 .rampLbl{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:4px} .rampSec876 .rampLbl strong{line-height:1.2 !important}
+  .rampSec876 select{width:92px !important}
+  .rampPartA876{display:contents} .rampPartSp876{display:block} }
 .nav{position:sticky;top:0;z-index:200;background:var(--teal-dk);height:var(--nav-h);display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;box-shadow:0 2px 10px rgba(0,0,0,.2)} /* Build 581: tab · clock · tab */
 .nav > .nav-tab:first-child{justify-self:start}
 .nav > .nav-tab:last-child{justify-self:end}
@@ -2273,8 +2280,8 @@ function initRampCard(){
   // the name. The dropdowns drop their redundant words — Day's picker is all AM, Noc's all PM; "hours" is a word beside the box.
   const row = (label, p, cc) => `<div class="rampRow" style="margin-bottom:10px;font-size:.85rem">
       <div class="rampLbl"><strong style="display:block;line-height:30px">${label}</strong><span style="display:inline-block;background:var(--teal-lt);color:var(--teal-dk);font-weight:700;border-radius:999px;padding:2px 10px;font-size:.78rem;white-space:nowrap">max <span id="${p}MaxOut">${(Number(cc.atOpen) || 0) + (Number(cc.addAfter) || 0)}</span></span></div>
-      <div style="display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap">
-      <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">allow ${num(p+'Open', cc.atOpen, 8)} slots at ${(() => {
+      <div class="rampPhs876">
+      <span class="rampPh"><span>allow</span>${num(p+'Open', cc.atOpen, 8)}<span>slots at</span>${(() => {
         // Build 363 (Tomas): the opens picker is a caged dropdown — shift
         // start to +2¼h in 15-min steps (6:30–8:45), AM for Day / PM for
         // Noc. 6:00/6:15 omitted: they'd violate the 362 shift-start
@@ -2289,7 +2296,7 @@ function initRampCard(){
         const _cur = _vals.includes(cc.openAt) ? cc.openAt : _dflt;
         for(const _v of _vals) _opts += `<option value="${_v}"${_cur === _v ? ' selected' : ''}>${fmt12(_v.replace(':', '')).replace(/ [AP]M$/, '')}</option>`; // 756: the row says Day or Noc
         return `<select id="${p}Opens" data-r="${_cur}" style="width:78px;padding:6px 6px;border:1px solid var(--border);border-radius:8px;font-size:.85rem">${_opts}</select>`;
-      })()}</span> <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">and ${num(p+'Add', cc.addAfter, 8)} extra after ${(() => {
+      })()}</span> <span class="rampPh"><span>and</span>${num(p+'Add', cc.addAfter, 8)}<span>extra after</span>${(() => {
         // Build 364 (Tomas): the unlock is a DURATION — 1–4 hours after
         // open — not a clock. The save derives the stored clock time from
         // open + hours, so out-of-order times are unconstructable (the old
@@ -2310,25 +2317,25 @@ function initRampCard(){
       </div>
     </div>`;
   const cov = _covCfg();
-  const covRow = (label, p, bt) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:.85rem">
-      <strong style="width:76px">${label}</strong>
-      1&nbsp;BN: ${num(p+'T1', bt[0], 6)} · 2&nbsp;BNs: ${num(p+'T2', bt[1], 6)} · 3+&nbsp;BNs: ${num(p+'T3', bt[2], 6)} <span style="color:var(--muted)">units each</span>
-    </div>`;
+  // 876 (Tomas, phone: "How can we line this up more cleanly" → A): a table — label · 1 BN · 2 BNs · 3+ BNs — instead of a
+  // sentence that wrapped at a different word on every row. Same column as the Break Slots label (76px) at every width.
+  const covRow = (label, p, bt) => `<strong>${label}</strong>${num(p+'T1', bt[0], 6)}${num(p+'T2', bt[1], 6)}${num(p+'T3', bt[2], 6)}`;
   const hdr = (t, s, top) => `<div style="${top ? 'border-top:1px solid var(--border);padding-top:10px;' : ''}font-weight:600;font-size:.8rem;letter-spacing:.03em;color:var(--muted);margin-bottom:2px;text-align:center">${t}</div><div style="font-size:.78rem;color:var(--muted);margin-bottom:10px">${s}</div>`;
   body.innerHTML =
     hdr('BREAK SLOTS', '', false) + // 756: the card is already "Shift Limits"
-    row('Day', 'rampDay', c.Day) + row('Noc', 'rampNoc', c.Noc) +
-    `<div style="display:grid;grid-template-columns:76px 1fr;column-gap:10px;align-items:center;font-size:.85rem;margin-bottom:12px">
-      <strong>Other</strong><span style="white-space:nowrap">total max ${num('rampOtherTot', c.otherTotal, 8)}</span>
+    `<div class="rampSec876">` + row('Day', 'rampDay', c.Day) + row('Noc', 'rampNoc', c.Noc) +
+    `<div class="rampRow" style="margin-bottom:10px;font-size:.85rem">
+      <div class="rampLbl"><strong style="display:block;line-height:30px">Other</strong></div>
+      <div class="rampPhs876"><span class="rampPh"><span>total max</span>${num('rampOtherTot', c.otherTotal, 8)}</span></div>
+    </div></div>
+    ${hdr('UNITS PER SHIFT', '', true)}
+    <div class="rampTbl876" style="display:grid;grid-template-columns:76px 58px 58px 58px;gap:8px;align-items:center;justify-content:start;font-size:.85rem;white-space:nowrap">
+      <span style="color:var(--muted);font-size:.78rem">units each</span><span style="text-align:center;color:var(--muted);font-size:.78rem">1 BN</span><span style="text-align:center;color:var(--muted);font-size:.78rem">2 BNs</span><span style="text-align:center;color:var(--muted);font-size:.78rem">3+ BNs</span>
+      ${covRow('Day', 'covDay', cov.Day.byTeam)}${covRow('Noc', 'covNoc', cov.Noc.byTeam)}
     </div>
-    ${hdr('UNITS PER SHIFT', '', true)}` +
-    covRow('Day', 'covDay', cov.Day.byTeam) + covRow('Noc', 'covNoc', cov.Noc.byTeam) +
-    `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.85rem">
-      <strong style="width:76px">Partials</strong> assign ${num('covPartUnits', cov.partial.units, 4)} unit(s) per ${num('covPartHours', cov.partial.perHours, 12)} hours
-      
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.85rem;margin-top:8px">
-      <strong style="width:76px">Floor Span</strong> ${num('covMaxSpan', cov.maxSpan, 4)} floors
+    <div class="rampTbl876" style="display:grid;grid-template-columns:76px 58px auto;gap:8px;align-items:center;justify-content:start;font-size:.85rem;white-space:nowrap;margin-top:10px">
+      <strong>Partials</strong>${num('covPartUnits', cov.partial.units, 4)}<span class="rampPartA876"><span>unit(s) per</span><span class="rampPartSp876"></span>${num('covPartHours', cov.partial.perHours, 12)}<span>hours</span></span>
+      <strong>Floor Span</strong>${num('covMaxSpan', cov.maxSpan, 4)}<span>floors</span>
     </div>`;
   _rampUnlockOut729();
 }
@@ -2982,7 +2989,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-20-875'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-20-876'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
