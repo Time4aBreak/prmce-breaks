@@ -402,7 +402,6 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
   .cal-cell.out{color:transparent}
   .cal-cell.past{color:var(--grey)}
   .cal-cell.cov{background:var(--cal-accent-lt);border:1.5px solid var(--cal-accent);color:var(--cal-accent);font-weight:800;cursor:pointer}
-  .cal-cell.cov .cal-dot{width:5px;height:5px;border-radius:50%;background:var(--cal-accent);position:absolute;bottom:7px}
   .cal-cell.cov.covpast{opacity:.35} /* Build 359 (Tomas): the slash was fine solo, a wall at month scale — the deep dim plus tint and dot say "was covered" quietly */
   .cal-cell.today{outline:2.5px solid var(--teal);outline-offset:4px;border-radius:12px} /* Build 478: sits outside the selection ring */ /* Build 355: teal, solid, outside — dash-vs-solid in the same amber was a squint test (Tomas) */
   .cal-cell.sel{box-shadow:0 0 0 3px var(--cal-accent);border-radius:10px} /* Build 478 (Tomas): same ring as the selected unit pill */
@@ -442,8 +441,6 @@ body{overflow-x:hidden} /* Build 537: nothing may widen the page past the screen
   .cal851-d{position:absolute;top:2px;left:4px;font-size:.58rem;font-weight:700;opacity:.7;line-height:1}
   .cal851-u{font-size:.74rem;font-weight:800;line-height:1.1;text-align:center;white-space:normal;word-break:normal;overflow-wrap:anywhere;max-width:100%}
   @media (max-width:500px){ .cal851-u{font-size:.6rem;font-weight:800} .cal851-d{font-size:.5rem} .cal-cell.cal851{padding:8px 1px 1px} }
-  .bnwho829-cal .cal-cell .cal-dot.two829-a{transform:translateX(-5px)}
-  .bnwho829-cal .cal-cell .cal-dot.two829-b{transform:translateX(5px)}
 /* Build 343: iPhone armor — no focus-zoom (16px inputs on small screens),
    no pull-to-refresh mid-shift, no landscape font inflation. */
 html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
@@ -2985,7 +2982,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-21-877'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-21-878'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -9135,7 +9132,7 @@ function renderCoverageCalendar(){
     // Build 211: no 'today' ring — next to the coverage fills it read as a
     // selection/highlight state (Tomas). todayStr still drives 'past' above.
     if(_calSelectedDate === ds) cls.push('sel');
-    html += `<div class="${cls.join(' ')}"${covered ? ` onclick="calPickDate('${ds}')"` : ''}>${day}${covered ? '<span class="cal-dot"></span>' : ''}</div>`;
+    html += `<div class="${cls.join(' ')}"${covered ? ` onclick="calPickDate('${ds}')"` : ''}>${day}</div>`; // 878 (Tomas): no dot — "the color is enough"
   }
   const grid = document.getElementById('calGrid');
   if(grid) grid.innerHTML = html;
@@ -19121,13 +19118,11 @@ function renderBNCal829(){
   for(let i = 0; i < startDow; i++) html += `<div class="cal-cell out"></div>`;
   for(let day = 1; day <= daysInMonth; day++){
     const ds = `${monPrefix}-${String(day).padStart(2, '0')}`;
-    const set = days[ds]; const cls = ['cal-cell']; let style = '', dots = '';
+    const set = days[ds]; const cls = ['cal-cell']; let style = ''; // 878: the two829 dots were dead since 851 (every scheduled cell cleared them) — gone
     if(set){
       cls.push('cov'); if(ds < todayStr && ds !== home) cls.push('covpast');
       const sh = (ds === BNS.date && set.has(BNS.shift)) ? BNS.shift : (set.has('Day') ? 'Day' : 'Noc'); // the cell wears the viewed shift's colour; both scheduled → two dots
       style = accent(sh);
-      const list = [...set].sort();
-      dots = list.map((x, i) => `<span class="cal-dot${list.length > 1 ? (i ? ' two829-b' : ' two829-a') : ''}" style="background:${x === 'Noc' ? 'var(--blue)' : 'var(--amber)'}"></span>`).join('');
     } else if(ds < todayStr) cls.push('past');
     if(ds === home) cls.push('today');
     if(ds === BNS.date) cls.push('sel');
@@ -19139,9 +19134,8 @@ function renderBNCal829(){
       const u = units851[ds] || {};
       const line = sh => (u[sh] && u[sh].length) ? `<span class="cal851-u" style="color:${sh === 'Noc' ? 'var(--blue)' : 'var(--amber-dk)'}">${escHTML(u[sh].join(' '))}</span>` : '';
       body = `<span class="cal851-d">${day}</span>${line('Day')}${line('Noc')}`;
-      dots = '';
     }
-    html += `<div class="${cls.join(' ')}"${style ? ` style="${style}"` : ''}${set ? ` onclick="bnCalPick829('${ds}')"` : ''}>${body}${dots}</div>`;
+    html += `<div class="${cls.join(' ')}"${style ? ` style="${style}"` : ''}${set ? ` onclick="bnCalPick829('${ds}')"` : ''}>${body}</div>`;
   }
   const grid = document.getElementById('bnCalGrid829'); if(grid) grid.innerHTML = html;
   const cap = document.getElementById('bnCalCaption829');
