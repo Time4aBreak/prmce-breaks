@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-21-881'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-23-882'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -23823,9 +23823,9 @@ function _wgRenderStack(){
     const _dev = _wgDevMapFor(data.rows || []); // Build 553
     const cell = (n, d) => { const c = data.cells[`${n}|${d}`]; const isNoc = c && c.shift === 'Noc'; const isPart = c && c.startTime && Number(c.hours) > 0 && Number(c.hours) < 12;
       const _a = _attn862(isNoc ? 'Noc' : 'Day'); const bg = !c ? 'var(--bg)' : isPart ? _a.bg : _a.lt; const bd = !c ? 'var(--border)' : isPart ? _a.bd : _a.ac; const fg = !c ? 'var(--muted)' : _a.fg; // 862 · 865: the "// 862" tag had swallowed `const fg` on this line — "app error: fg is not defined" on the stack view
-      return `<button type="button" onclick="wgGoWeek('${wk}','${escJS(n)}','${d}')" title="Edit the week of ${Number(wk.slice(5, 7))}/${Number(wk.slice(8, 10))}" style="width:100%;min-height:46px;border:1.5px solid ${bd};border-radius:10px;background:${bg};color:${fg};font-size:.78rem;font-weight:600;cursor:pointer;padding:5px 4px;line-height:1.25;position:relative;opacity:${c && c.inactive ? '.5' : '.9'}">${_wgCellHtml(c, d)}${(c && !c.orientation && !c.inactive && !isPart) ? _wgDevBadge(_dev[`${d}|${c.shift}`], n) : ''}${(c && data.dups && data.dups.has(`${n}|${d}`)) ? _wgDupBadge() : ''}</button>`; };
+      return `<button type="button" onclick="wgGoWeek('${wk}','${escJS(n)}','${d}')" title="Edit the week of ${Number(wk.slice(5, 7))}/${Number(wk.slice(8, 10))}" style="width:100%;min-height:46px;border:1.5px solid ${bd};border-radius:10px;background:${bg};color:${fg};font-size:.78rem;font-weight:600;cursor:pointer;padding:5px 4px;line-height:1.25;position:relative;opacity:${c && c.inactive ? '.5' : '.9'}">${_wgCellHtml(c, d, n, data.rows)}${(c && !c.orientation && !c.inactive && !isPart) ? _wgDevBadge(_dev[`${d}|${c.shift}`], n) : ''}${(c && data.dups && data.dups.has(`${n}|${d}`)) ? _wgDupBadge() : ''}</button>`; };
     const formerNames = _wgFilter.size ? [] : [...new Set(Object.keys(data.former || {}).map(k => k.split('|')[0]))].sort((a, b) => bnDisplayName(a).localeCompare(bnDisplayName(b)));
-    const fcell = (n, d) => { const c = (data.former || {})[`${n}|${d}`]; return c ? `<div style="min-height:46px;display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);color:var(--muted);font-size:.78rem;font-weight:600;padding:5px 4px;line-height:1.25;opacity:.8"><div>${_wgCellHtml(c, d)}</div></div>` : '<div></div>'; };
+    const fcell = (n, d) => { const c = (data.former || {})[`${n}|${d}`]; return c ? `<div style="min-height:46px;display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);color:var(--muted);font-size:.78rem;font-weight:600;padding:5px 4px;line-height:1.25;opacity:.8"><div>${_wgCellHtml(c, d, n, data.rows)}</div></div>` : '<div></div>'; };
     return head + `<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:minmax(88px,1.2fr) repeat(7,minmax(74px,1fr));gap:6px;align-items:center;min-width:640px">`
       + `<div style="${STICKY}"></div>` + dates.map((d, i) => `<div style="text-align:center;font-size:.72rem;font-weight:700;letter-spacing:.04em;color:${d === today ? 'var(--teal)' : 'var(--muted)'}">${_WG_DOW[i]}<br><span style="font-weight:500">${Number(d.slice(5,7))}/${Number(d.slice(8,10))}</span></div>`).join('')
       + names.map(n => `<div style="${STICKY}font-weight:600;font-size:.85rem;padding-right:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${escHTML(n)}">${escHTML(bnDisplayName(n))}</div>` + dates.map(d => cell(n, d)).join('')).join('')
@@ -23959,6 +23959,9 @@ async function _wgFetchBase(wk){
     if(into[k]) return;
     into[k] = { shift: o.shift === 'Noc' ? 'Noc' : 'Day', startTime: '', hours: '', units: [], orientation: true, preceptor: String(o.preceptor || '') };
   });
+  // 882 (Tomas, Dec 23 6:28 PM: "can the assigned units be listed in the order they are rotated" → A): the cells read their
+  // saved rotation, so warm the keys now — one request for the week (bulk when > 5), remembered absences skip the rest
+  try { await syncedLS.warmMany(baseRows.map(r => `bnRotation_${r.name}_${r.date}_${r.shift === 'Noc' ? 'Noc' : 'Day'}`)); } catch(e){}
   return { cells, former, rows: baseRows, dups };
 }
 // ── Build 556: duplicate rows on the sheet ──────────────────────────────────
@@ -24152,12 +24155,25 @@ function _wgDupBadge(){ return '<span title="Two rows on the sheet for this shif
 function _wgDevBadge(dv, n){ return (dv && dv.names.has(n)) ? `<span title="${escHTML(dv.msg)}" style="position:absolute;top:1px;right:4px;font-size:.72rem;line-height:1">⚖</span>` : ''; }
 // Build 526 (Tomas): a SAVED cell shows the units it covers — the colour already says Day or Noc. A partial keeps its
 // window on the first line. A tap not yet saved has no units, so it still reads Day / Noc: "not dealt yet" at a glance.
-function _wgCellHtml(c, date){
+// 882: a saved cell's units in the order the day's rotation visits them — the early block's unit first, then the prime
+// rotation from the next unit on — so the start of each day's walk is visible moving across the week. The rotation key
+// uses the row's ShiftDate (a post-midnight partial sits on the next day's cell), read off the row by rowId. No rotation
+// yet (a draft, a never-recalculated row) → the stored order, as before.
+function _wgRotOrder882(name, date, c, rows){
+  const units = Array.isArray(c && c.units) ? c.units : []; if(units.length < 2 || !name) return units;
+  const sh = c.shift === 'Noc' ? 'Noc' : 'Day'; let rot = null;
+  try { const row = (rows || _wgBaseRows || []).find(r => c.rowId && String(r.Id) === String(c.rowId)); rot = loadRotation(name, (row && row.date) || date, sh); } catch(e){}
+  if(!rot || typeof rot !== 'object') return units;
+  const seen = [];
+  Object.keys(rot).sort((a, b) => sortKey(a, sh) - sortKey(b, sh)).forEach(sl => { const u = rot[sl]; if(u && units.includes(u) && !seen.includes(u)) seen.push(u); });
+  return seen.length ? [...seen, ...units.filter(u => !seen.includes(u))] : units;
+}
+function _wgCellHtml(c, date, name, rows){
   if(!c) return '<span style="opacity:.35">+</span>';
   const outHead = c.inactive ? '<div style="font-size:.64rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase">🏠 Out</div>' : ''; // Build 551
   if(c.orientation) return `<div style="font-size:.64rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.8">🎓 Preceptor</div><div style="font-size:.74rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHTML(bnDisplayName(c.preceptor || ''))}</div>`; // Build 550
   const h = Number(c.hours || 0), part = c.startTime && h > 0 && h < 12;
-  const units = Array.isArray(c.units) ? c.units : [];
+  const units = _wgRotOrder882(name, date, c, rows); // 882: rotation order
   // Build 528 (Tomas): a unit that isn't being covered on that shift (3C paused, say) — 543 (Tomas): HIDDEN in the
   // cell, not dimmed. The row still stores it (the pair stays ["3C","4C"]), so it reappears the day it's covered.
   let _open = () => true;
@@ -24210,11 +24226,11 @@ function wgRender(){
     // the saved cell underneath the edit; a cleared cell with no saved shift (staged then undone) stays amber.
     const _rm872 = (ed && !c) ? (_wgBase[`${n}|${d}`] || null) : null; const _rmCol872 = _rm872 && _rm872.shift === 'Noc' ? 'var(--blue)' : 'var(--amber)';
     const esc = escJS(n); // Build 665
-    return `<button type="button" onclick="wgTap('${esc}','${d}')" style="width:100%;min-height:46px;border:${ed ? `2px dashed ${c ? bd : _rmCol872}` : `1.5px solid ${bd}`};border-radius:10px;background:${bg};color:${fg};font-size:.78rem;font-weight:600;cursor:pointer;padding:5px 4px;line-height:1.25;position:relative${c && c.inactive ? ';opacity:.55' : ''}">${_wgCellHtml(c, d)}${(c && !ed && !c.orientation && !c.inactive && !isPart) ? _wgDevBadge(_dev[`${d}|${c.shift}`], n) : ''}${(c && _wgDups.has(`${n}|${d}`)) ? _wgDupBadge() : ''}</button>`; // 551: out cells dim; 553: ⚖; 556: ⚠2
+    return `<button type="button" onclick="wgTap('${esc}','${d}')" style="width:100%;min-height:46px;border:${ed ? `2px dashed ${c ? bd : _rmCol872}` : `1.5px solid ${bd}`};border-radius:10px;background:${bg};color:${fg};font-size:.78rem;font-weight:600;cursor:pointer;padding:5px 4px;line-height:1.25;position:relative${c && c.inactive ? ';opacity:.55' : ''}">${_wgCellHtml(c, d, n)}${(c && !ed && !c.orientation && !c.inactive && !isPart) ? _wgDevBadge(_dev[`${d}|${c.shift}`], n) : ''}${(c && _wgDups.has(`${n}|${d}`)) ? _wgDupBadge() : ''}</button>`; // 551: out cells dim; 553: ⚖; 556: ⚠2
   };
   // Build 490: saved shifts of nurses no longer on the roster — plain boxes, no handlers
   const formerNames = _wgFilter.size ? [] : [...new Set(Object.keys(_wgFormer).map(k => k.split('|')[0]))].sort((a, b) => bnDisplayName(a).localeCompare(bnDisplayName(b))); // Build 529: hidden while a filter is on
-  const fcell = (n, d) => { const c = _wgFormer[`${n}|${d}`]; return c ? `<div style="min-height:46px;display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);color:var(--muted);font-size:.78rem;font-weight:600;padding:5px 4px;line-height:1.25;opacity:.8"><div>${_wgCellHtml(c, d)}</div></div>` : '<div></div>'; };
+  const fcell = (n, d) => { const c = _wgFormer[`${n}|${d}`]; return c ? `<div style="min-height:46px;display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);color:var(--muted);font-size:.78rem;font-weight:600;padding:5px 4px;line-height:1.25;opacity:.8"><div>${_wgCellHtml(c, d, n)}</div></div>` : '<div></div>'; };
   const today = localDate(new Date());
   // Build 505 (Tomas): the name column stays put when the grid scrolls sideways (narrow window / phone); the
   // box-shadow paints the 6px column gap so scrolled cells don't peek through it.
