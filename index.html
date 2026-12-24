@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-23-882'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-24-884'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -19103,6 +19103,10 @@ async function _bnCalLoad829(name, floorYM, force){ // one read per name: rows f
   if(gen !== _bnCal829.gen || BNS.name !== name) return;
   _bnCal829.name = name; _bnCal829.from = from; _bnCal829.rows = rows || [];
   renderBNCal829();
+  // 883 (Tomas, Dec 24 12:43 AM: "we could use this on my shift calendar as well"): warm the rows' rotations, then draw again
+  // with each day's units in the order the rotation visits them (the grid's 882 rule); the first draw already stands
+  try { await syncedLS.warmMany((rows || []).filter(r => r.Status !== 'inactive').map(r => `bnRotation_${r.BreakNurseName}_${String(r.ShiftDate || '').slice(0, 10)}_${r.ShiftType === 'Noc' ? 'Noc' : 'Day'}`)); } catch(e){}
+  if(gen === _bnCal829.gen && BNS.name === name) renderBNCal829();
 }
 function _bnCalDays829(){ // date → Set of shifts this nurse is scheduled (active rows; a supplemental row is the same shift)
   const map = {};
@@ -19123,6 +19127,9 @@ function _bnCalUnits851(){ // 851: date → { Day: [units], Noc: [units] } — t
     const sh = r.ShiftType; if(sh !== 'Day' && sh !== 'Noc') return;
     const d = String(r.ShiftDate || '').slice(0, 10); if(!d) return;
     let us = []; try { us = JSON.parse(r.Units || '[]'); } catch(e){}
+    us = _wgRotOrder882(r.BreakNurseName, d, { units: us.flatMap(u => u === 'C_PAIR' ? ['3C', '4C'] : [u]), shift: sh }, []); // 883: rotation order (no rowId → the row's own date)
+    // 884 (Tomas, Dec 24 12:48 AM: "yes hide paused"): a unit not covered on that shift (3C paused, say) is hidden, the grid's rule (528/543/714)
+    try { const at = shiftStartDateTime(d, sh); us = us.filter(u => isBoarderUnit(u) ? isUnitOpenForShift(u, d, sh) : isUnitOpenAt(u, at)); } catch(e){}
     const m = (map[d] = map[d] || {}); m[sh] = m[sh] || [];
     us.forEach(u => { if(u && !m[sh].includes(u)) m[sh].push(u); });
   });
@@ -24281,7 +24288,7 @@ function _wgOutChooser(name, date, cur){
   wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(2px)';
   const d = new Date(date + 'T12:00:00');
   let canBack = false; try { canBack = date >= shiftDate(cur.shift) && !shiftIsOver(date, cur.shift); } catch(e){}
-  const units = Array.isArray(cur.units) ? cur.units : [];
+  const units = _wgRotOrder882(name, date, cur); // 883: the OUT line reads in rotation order too
   wrap.innerHTML = `
     <div style="background:var(--card);border-radius:14px;padding:20px 22px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25)">
       <div style="font-size:1rem;font-weight:700;margin-bottom:2px">${escHTML(bnDisplayName(name))}</div>
