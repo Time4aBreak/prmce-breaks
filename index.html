@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-24-884'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-24-886'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -10754,8 +10754,26 @@ function _paintRuns774(){
 function _slideLines879(head, last){
   const li = _lensItems795() || [], l0 = li.findIndex(it => it.t === head.t), l1 = li.findIndex(it => it.t === last.t);
   const can = (l0 >= 0 && l1 >= 0) ? _slideOk879(li, l0, l1) : { up: false, down: false };
-  head.r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-up"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${head.t}', -1)"${can.up ? '' : ' disabled'}>↑ Move break up 1 slot</button></div>`);
-  last.r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-dn"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${head.t}', 1)"${can.down ? '' : ' disabled'}>↓ Move break down 1 slot</button></div>`);
+  // 885 (Tomas, Dec 24 1:03 AM, three screenshots: a 45 at 0215 pleading for 0155, ↓ moved it to 0235 and 0335 pleaded instead):
+  // "if 0215 was selected to begin with and moving up a slot is the move that fixes the lone slot, I don't think they need the
+  // move down option and the other way around." The lone-slot planner already knows which slides leave no slot alone
+  // (_loneGapPlan748 → slides); when this card is that run and exactly one direction fixes it, only that arrow is drawn.
+  // 886 (Tomas 1:09 AM: "a 'Move 2 slots down' button when indicated?"): per direction, the smallest move (1 or 2 slots) that
+  // leaves no slot alone is the one offered; a direction with no such move within two steps gets no arrow.
+  let steps = { up: 1, down: 1 };
+  try {
+    const plan = _loneGapPlan748();
+    if(plan && plan.kind === 'slide' && plan.run.length && plan.items[plan.run[0]].time === head.t){
+      const items = plan.items, run = plan.run, [lo, hi] = plan.ranges[0];
+      const loneAfter = place => { const open = i => i >= lo && i <= hi && !place.has(i); const lone = []; for(let i = lo; i <= hi; i++) if(open(i) && !open(i - 1) && !open(i + 1)) lone.push(i); return lone; };
+      const clean = d => { const moved = run.map(i => i + d); if(moved[0] < lo || moved[moved.length - 1] > hi) return false; if(moved.some(i => items[i].cancelStaged)) return false; return loneAfter(new Set(moved)).length === 0; };
+      const pick = sign => clean(sign) ? 1 : clean(2 * sign) ? 2 : 0;
+      steps = { up: pick(-1), down: pick(1) };
+    }
+  } catch(e){ steps = { up: 1, down: 1 }; }
+  const label = (dir, n) => `${dir < 0 ? '↑' : '↓'} Move break ${dir < 0 ? 'up' : 'down'} ${n} slot${n === 1 ? '' : 's'}`;
+  if(steps.up) head.r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-up"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${head.t}', -1, ${steps.up})"${can.up ? '' : ' disabled'}>${label(-1, steps.up)}</button></div>`);
+  if(steps.down) last.r.insertAdjacentHTML('beforeend', `<div class="slide879 slide879-dn"><button type="button" class="btn btn-ghost btn-sm" onclick="slideRun879('${head.t}', 1, ${steps.down})"${can.down ? '' : ' disabled'}>${label(1, steps.down)}</button></div>`);
 }
 function _paintDecor774(){ _paintRuns774(); _paintLens795(); _paintGaps800(); _paintLone869(); }
 // 869 (Tomas, Dec 19 10:29 AM: "What if here, 1455 says 'Please don't leave me all alone! 🙏'"): while the staged picks would
@@ -10861,7 +10879,7 @@ function _slideOk879(items, lo, hi){
   const land = j => j >= 0 && j < items.length && !items[j].multi && !items[j].pend && (items[j].open || items[j].allow879);
   return { up: land(lo - 1) && Math.abs(items[lo].m - items[lo - 1].m) === SLOT_IV, down: land(hi + 1) && Math.abs(items[hi + 1].m - items[hi].m) === SLOT_IV };
 }
-function slideRun879(t, dir){ // ↑ (-1) / ↓ (+1): the run's trailing slot comes off, the next slot on the other end goes on — same length
+function slideRun879(t, dir, steps){ // ↑ (-1) / ↓ (+1): the run's trailing slot comes off, the next slot on the other end goes on — same length; 886: `steps` (1 or 2) repeats it
   if(S.submitting) return;
   const items = _lensItems795(); if(!items) return;
   const i = items.findIndex(it => it.t === String(t)); if(i < 0 || !items[i].pend) return;
@@ -10883,6 +10901,7 @@ function slideRun879(t, dir){ // ↑ (-1) / ↓ (+1): the run's trailing slot co
     for(let p = Math.max(0, lo - 1); p <= Math.min(items.length - 1, hi + 1); p++) _updateSlotRow(items[p].t);
   } finally { _lensBusy795 = false; }
   _paintDecor774();
+  if((steps || 1) > 1 && S.pendingClaims.has(_claimKey(on.t, null, bn))) slideRun879(dir < 0 ? on.t : items[lo + 1].t, dir, steps - 1); // 886: the second step, from the run's new head
 }
 function undoRun795(t){ // the staged card's Undo: the whole consecutive staged run around this slot comes off
   if(S.submitting) return;
