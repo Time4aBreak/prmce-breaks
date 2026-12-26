@@ -492,8 +492,6 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
   #shiftPrint888 .tot td{font-weight:700}
   #shiftPrint888 .per{max-width:260px}
   #shiftPrint888 .none888{color:#555;font-style:italic}
-  #shiftPrint888 .note{font-size:10pt;color:#333;margin-top:4pt}
-  #shiftPrint888 .foot{margin-top:16pt;font-size:9pt;color:#555}
 }
 </style>
 </head>
@@ -3005,7 +3003,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-26-888'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-26-889'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -20914,15 +20912,13 @@ function _shiftSummaryHtml888(c){
   const shown = order.filter(u => held.includes(u)).concat(Object.keys(per).filter(u => !held.includes(u)));
   const total = Object.values(per).reduce((a, n) => a + n, 0);
   const dateStr = new Date(dt + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const printed = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return `<h1>Break Coverage Summary</h1>
-<div class="meta">${escHTML(dateStr)} · ${shift === 'Noc' ? 'Noc' : 'Day'} shift<br>Break nurse: ${formatNurse(BNS.name)}<br>Units: ${order.filter(u => held.includes(u)).map(u => escHTML(unitLabel708(u))).join(', ') || '—'}</div>
+  // 889 (Tomas, 5:52 AM): title "[Day/Noc] Productivity Log"; date line alone; no break-nurse line; "15-min Slots"; no note, no printed-at
+  return `<h1>${shift === 'Noc' ? 'Noc' : 'Day'} Productivity Log</h1>
+<div class="meta">${escHTML(dateStr)}<br>Units: ${order.filter(u => held.includes(u)).map(u => escHTML(unitLabel708(u))).join(', ') || '—'}</div>
 <h2>Breaks taken</h2>
 <table><thead><tr><th>Name</th><th>Unit</th><th class="n">Minutes</th><th class="n">Start</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="none888">No breaks taken</td></tr>'}</tbody></table>
 <h2>Breaks Per Unit</h2>
-<table class="per"><thead><tr><th>Unit</th><th class="n">15-min breaks</th></tr></thead><tbody>${shown.map(u => `<tr><td>${escHTML(unitLabel708(u))}</td><td class="n">${per[u] || 0}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${total}</td></tr></tbody></table>
-<div class="note">${taken.length} break${taken.length === 1 ? '' : 's'} confirmed${total > taken.length ? ` · +${total - taken.length} credited for gaps · counts as ${total}` : ''}</div>
-<div class="foot">Printed ${escHTML(printed)}</div>`;
+<table class="per"><thead><tr><th>Unit</th><th class="n">15-min Slots</th></tr></thead><tbody>${shown.map(u => `<tr><td>${escHTML(unitLabel708(u))}</td><td class="n">${per[u] || 0}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${total}</td></tr></tbody></table>`;
 }
 function printShiftSummary888(){
   const c = _bnConfirmCache;
