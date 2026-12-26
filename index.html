@@ -2984,7 +2984,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-24-886'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-26-887'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -3095,6 +3095,7 @@ const APP_VERSION = '2026-12-24-886'; // date = build day (re-anchored per Tomas
 
 // ── Google Apps Script Web App URL ────────────────────
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwgqdIOwBVsdhJclYv8lT4tNSr2BToZI9xrV3Hk_DmFXFJlIiMICz_nWfEcgERhTT_XRg/exec';
+const RELAY_URL = 'https://savers-relay.vercel.app/api/gas'; // 887: forwards to GAS_URL from a host the hospital network allows; set '' to call GAS_URL directly
 const REQUEST_TOKEN = 'prmce_xK9mN2vQ8rT5wY3j'; // Must match REQUEST_TOKEN in Script Properties
 // ─────────────────────────────────────────────────────
 
@@ -3295,7 +3296,8 @@ const _hedge716 = { fired: 0, won: 0 }; // console: _hedge716 — how often a du
 async function _transport716(params, { method, retries }){
   const starts = _hedgeStarts716(params);
   const isPost = method === 'POST';
-  const url = isPost ? GAS_URL : GAS_URL + '?' + new URLSearchParams({...params, token: REQUEST_TOKEN}).toString();
+  const base = RELAY_URL || GAS_URL; // 887: relay when configured; same query/body either way
+  const url = isPost ? base : base + '?' + new URLSearchParams({...params, token: REQUEST_TOKEN}).toString();
   const opts = isPost ? { method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({...params, token: REQUEST_TOKEN}).toString() } : {};
   const ms = isPost ? 90000 : API_TIMEOUT_MS;
   let lastErr;
