@@ -475,6 +475,26 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
   #nameCard #nurseExt::placeholder{font-size:1.05rem}
   #nameCard .btn.btn-sm{font-size:1rem !important;padding:12px 16px}
 }
+/* ── Build 888 (Tomas, Dec 26 5:35 AM: "a button in My Shift that produces a printable document" → A, print view in the page):
+   on screen the report block is hidden; in print it is the ONLY thing on the page. */
+#shiftPrint888{display:none}
+@media print{
+  body>*:not(#shiftPrint888){display:none!important}
+  body{background:#fff;margin:0}
+  #shiftPrint888{display:block!important;font-family:Arial,Helvetica,sans-serif;color:#000;padding:0 8px;font-size:12pt}
+  #shiftPrint888 h1{font-size:18pt;margin:0 0 4pt;font-weight:700}
+  #shiftPrint888 h2{font-size:13pt;margin:14pt 0 4pt;font-weight:700}
+  #shiftPrint888 .meta{font-size:11pt;line-height:1.45}
+  #shiftPrint888 table{border-collapse:collapse;width:100%;max-width:520px}
+  #shiftPrint888 th,#shiftPrint888 td{border:1px solid #999;padding:3pt 7pt;text-align:left;font-size:11pt;vertical-align:top}
+  #shiftPrint888 th{background:#eee}
+  #shiftPrint888 .n{text-align:right;font-variant-numeric:tabular-nums}
+  #shiftPrint888 .tot td{font-weight:700}
+  #shiftPrint888 .per{max-width:260px}
+  #shiftPrint888 .none888{color:#555;font-style:italic}
+  #shiftPrint888 .note{font-size:10pt;color:#333;margin-top:4pt}
+  #shiftPrint888 .foot{margin-top:16pt;font-size:9pt;color:#555}
+}
 </style>
 </head>
 <body>
@@ -813,6 +833,7 @@ html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
             <span id="bpuChevron" style="font-size:.85rem;color:var(--muted)">▼</span>
           </div>
           <div id="bpuOthers" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"></div>
+          <div style="display:flex;justify-content:center;margin-top:12px"><button type="button" class="btn btn-ghost btn-sm" onclick="printShiftSummary888()">🖨 Print summary</button></div><!-- 888 -->
         </div>
       </div>
 
@@ -2984,7 +3005,7 @@ const DEV_MODE = false; // Build 799 (Tomas, Dec 15 9:52 AM: "Go ahead and gate 
 // _3CTick compares their loaded APP_VERSION to BNState; if different, a
 // non-dismissable banner appears prompting refresh. Tapping refresh
 // reloads, fetches the new HTML from GitHub Pages, and the banner clears.
-const APP_VERSION = '2026-12-26-887'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
+const APP_VERSION = '2026-12-26-888'; // date = build day (re-anchored per Tomas, Aug 9); counter stays monotonic forever
 // 159: Removed delAssign(id) — dead code (defined, never wired to any UI). It did
 //      a permanent single-shift assignment delete with AUTO-absorption via a text
 //      confirm, inconsistent with the choice-modal-everywhere direction. Tombstone
@@ -20871,6 +20892,45 @@ function _renderBreaksPerUnit(myStaffBookings, myUnits, allBookings, dt, shift, 
   const oth = document.getElementById('bpuOthers'); if(oth) oth.style.display = _bpuOpen ? 'block' : 'none';
   wrap.style.display = 'block';
   if(_bpuOpen) _bpuRenderOthers(allBookings, dt, shift, nextDt);
+}
+// ── Build 888 (Tomas, Dec 26 5:35 AM: "a button in My Shift that produces a printable document that summarizes the date of the
+// shift and lists the Name, Unit, Minutes, Start Time of each taken break and has the Breaks Per Unit totals just for the selected
+// BN's activity" → option A, a print view in the page). The log's cache is the source: the log's own scope rule (_bnCoversBooking),
+// taken = confirmed and not cancelled, slots collapsed into breaks by groupBookingsIntoRuns, minutes by _runMinutes (gaps included
+// when given), per-unit numbers by the card's own counting (_bpuCounted / _bpuHeld782) so the sheet agrees with the screen.
+// The report is a hidden block appended to <body>; print CSS swaps it in for the whole page; window.print() hands it to the
+// laptop's print dialog or the phone's print sheet (Save as PDF lives there).
+function _shiftSummaryHtml888(c){
+  const { scheds, allBookings, dt, shift, nextDt } = c;
+  const units = []; scheds.filter(s => s.Status !== 'inactive').forEach(s => { try { JSON.parse(s.Units || '[]').forEach(u => { if(!units.includes(u)) units.push(u); }); } catch(e){} });
+  const mine = allBookings.filter(b => _bnCoversBooking(b, BNS.name, new Set(units), shift, dt, nextDt));
+  const taken = mine.filter(b => isConfirmed(b) && String(b.IsCancelled) !== '1');
+  const runs = groupBookingsIntoRuns(taken, shift).sort((a, b) => sortKey(a[0].SlotTime, shift) - sortKey(b[0].SlotTime, shift));
+  const hm = t => { const x = fmt12(t); return x.slice(0, 2) + ':' + x.slice(2); };
+  const rows = runs.map(r => `<tr><td>${formatNurse(r[0].NurseName)}</td><td>${escHTML(unitLabel708(r[0].Unit))}</td><td class="n">${_runMinutes(r.length, String(r[0].GapsGiven) === '1')}</td><td class="n">${hm(r[0].SlotTime)}</td></tr>`).join('');
+  const per = {}; _bpuCounted(mine).forEach(b => { per[b.Unit] = (per[b.Unit] || 0) + 1; });
+  const held = _bpuHeld782(units, dt, shift);
+  const order = [..._WING_ROW_A, ..._WING_ROW_D, ...BOARDER_UNITS];
+  const shown = order.filter(u => held.includes(u)).concat(Object.keys(per).filter(u => !held.includes(u)));
+  const total = Object.values(per).reduce((a, n) => a + n, 0);
+  const dateStr = new Date(dt + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const printed = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return `<h1>Break Coverage Summary</h1>
+<div class="meta">${escHTML(dateStr)} · ${shift === 'Noc' ? 'Noc' : 'Day'} shift<br>Break nurse: ${formatNurse(BNS.name)}<br>Units: ${order.filter(u => held.includes(u)).map(u => escHTML(unitLabel708(u))).join(', ') || '—'}</div>
+<h2>Breaks taken</h2>
+<table><thead><tr><th>Name</th><th>Unit</th><th class="n">Minutes</th><th class="n">Start</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="none888">No breaks taken</td></tr>'}</tbody></table>
+<h2>Breaks Per Unit</h2>
+<table class="per"><thead><tr><th>Unit</th><th class="n">15-min breaks</th></tr></thead><tbody>${shown.map(u => `<tr><td>${escHTML(unitLabel708(u))}</td><td class="n">${per[u] || 0}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${total}</td></tr></tbody></table>
+<div class="note">${taken.length} break${taken.length === 1 ? '' : 's'} confirmed${total > taken.length ? ` · +${total - taken.length} credited for gaps · counts as ${total}` : ''}</div>
+<div class="foot">Printed ${escHTML(printed)}</div>`;
+}
+function printShiftSummary888(){
+  const c = _bnConfirmCache;
+  if(!c || !c.scheds || !c.scheds.length){ toast('Nothing to print for this shift', true); return; }
+  let el = document.getElementById('shiftPrint888');
+  if(!el){ el = document.createElement('div'); el.id = 'shiftPrint888'; document.body.appendChild(el); }
+  el.innerHTML = _shiftSummaryHtml888(c);
+  window.print();
 }
 function _bpuRenderOthers(allBookings, dt, shift, nextDt){
   const el = document.getElementById('bpuOthers'); if(!el) return;
